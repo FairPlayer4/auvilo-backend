@@ -39,9 +39,11 @@ Nutzer“). Einzelheiten stehen in den verlinkten Entwürfen und im Code (`// KR
   Sicherheitsphase (Werte aus dem Eigenbetrieb gelten als bekannt).
 
 ## Integrität (lit. b)
-- Anmelden und Erneuern sind mit dem Geräteschlüssel signiert (Ed25519); Chiffrate
-  sind authentisiert (AEAD), Zähler im Kopf verhindern das unbemerkte Einspielen
-  älterer Sicherungen.
+- Anmelden und Erneuern sind mit dem Geräteschlüssel signiert (ECDSA P-256 im Android
+  Keystore, E-B1-2); Sitzungs-Token tragen einen HMAC-SHA256 des Servers. Die
+  Freischaltung mit dem Wiederherstellungsschlüssel signiert die Geräte-ID mit dem
+  daraus abgeleiteten Freischaltschlüssel (Ed25519). Chiffrate sind authentisiert
+  (AEAD), Zähler im Kopf verhindern das unbemerkte Einspielen älterer Sicherungen.
 - Schreiben nur mit erwarteter Version (`ifGenerationMatch`, Versionen im
   Schlüssel-Backup).
 - Code: Tests als Spezifikation (zu jeder Erlaubnis ein Ablehnungsfall), `go vet`,

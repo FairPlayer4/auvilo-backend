@@ -277,6 +277,31 @@ Optionales Backup der Nachweis-Fotos und -Audios mit einem Kontingent, zum Preis
   (verpackt mit dem Wiederherstellungsschlüssel).
 - Verfahren: X25519, Ed25519, XChaCha20-Poly1305 bzw. AES-GCM über **Google Tink**
   oder libsodium – keine Eigenbauten. [E, P: Tink-Formate in Kotlin und Go]
+- **Post-Quanten- und hybride Verfahren (Ziel, Kap. 11, 2026-12-08):** Alles, was
+  Inhalte oder Schlüssel langfristig schützt, kommt auf **hybride** Verfahren
+  (klassisch + Post-Quanten, z. B. X25519 + ML-KEM-768). Zwei Gründe: Was heute
+  mitgeschnitten oder auf dem Server liegt, soll ein späterer Quantenrechner nicht
+  öffnen („jetzt speichern, später entschlüsseln“). Und findet jemand, etwa mit KI,
+  eine Schwachstelle in einem der Verfahren, schützt das andere weiter. Hybrid statt
+  nur Post-Quanten, weil ML-KEM und ML-DSA noch jung sind.
+  Stand und Reihenfolge (geprüft 2026-12-08):
+  - **Schon sicher:** alles Symmetrische mit 256 Bit (XChaCha20-Poly1305, HKDF- und
+    HMAC-SHA256, Wiederherstellungsschlüssel, Schlüssel-Backup, Datensicherung).
+  - **Zuerst, vor B3:** der Umschlag für Freigabe-Schlüssel (HPKE an den
+    Personenschlüssel) mit **X-Wing** statt DHKEM X25519 (B3-9, Kap. 10).
+  - **Später** (eine Fälschung wird erst möglich, wenn es einen Quantenrechner gibt;
+    alte Daten werden dadurch nicht lesbar): Signaturen hybrid, also
+    Personenschlüssel und Freischaltschlüssel mit Composite ML-DSA + Ed25519 und den
+    Geräteschlüssel mit ML-DSA im Android Keystore (ab Android 17; ob StrongBox es
+    kann, ist offen). Der Server prüft mit `crypto/mldsa` (Go ≥ 1.26). Das
+    Composite-Format von Tink gibt es in Go nicht fertig.
+  - **TLS:** handeln Google-Frontend und Client aus (X25519MLKEM768); dafür stellen wir
+    nichts ein. Der Test-Client auf JDK 21 kann es nicht (erst JDK 27 mit JEP 527,
+    eventuell ein Backport nach 25).
+  - **Bibliotheken:** Tink 1.24 kann X-Wing, ML-DSA, SLH-DSA und Composite ML-DSA,
+    aber nur über **Conscrypt**. Auf Android hängt das von der Version der
+    Plattform-Erweiterung ab, auf der JVM braucht es `conscrypt-openjdk-uber`
+    (nativ, vgl. E-B2-1).
 - MLS (RFC 9420) ist für kleine Gruppen überdimensioniert, höchstens späteres Lernthema.
 
 ### 4.2 Metadaten (bewusst nicht verschlüsselt)
@@ -415,6 +440,12 @@ nicht (Kap. 11, 2026-11-12). Wird in der Datenschutzerklärung so benannt.
 - B3-8 **Bekannte Grenze bis B4:** Personenschlüssel sind langlebig; wer einen
   erbeutet, liest bis zur Rotation (B4) alles mit. In Datenschutzerklärung und TOMs
   benennen.
+- B3-9 **Umschläge hybrid mit X-Wing** (Kap. 4.1, Kap. 11 2026-12-08): Der
+  Personenschlüssel zum Entpacken bekommt HPKE mit KEM **X-Wing** (X25519 +
+  ML-KEM-768) statt DHKEM X25519. Umschläge liegen auf dem Server und wären sonst
+  der erste Angriffspunkt für „jetzt speichern, später entschlüsseln“. Format und
+  Zusammenhang (B3-2) bleiben gleich, es ändert sich nur der Keyset-Typ. Was
+  vorher zu klären ist, steht in Kap. 10, Frage 5.
 
 ## 5. Architektur [E]
 
@@ -518,6 +549,14 @@ tragen die Tests die Spezifikation. Anleitung zum Review: [go-review.md](go-revi
 4. **Eigene Domain** für Löschseite und Datenschutzerklärung (P10)? Für Play reicht
    `*.run.app`; vor dem Wechsel des OAuth-Zustimmungsbildschirms in *Produktion*
    prüfen, ob Google eine bestätigte Domain verlangt. Vor dem Play-Store-Release.
+5. **X-Wing-Umschlag (B3-9):** Tink kann X-Wing nur über Conscrypt. Zu klären ist,
+   (a) ab welcher Android-Version bzw. SDK-Erweiterung die Plattform es kann und ob
+   das bei `minSdk = 34` für alle Geräte der Familie reicht, sonst Rückfall oder
+   Conscrypt mitliefern; (b) wie der Test-Client es bekommt (`conscrypt-openjdk-uber`
+   ist nativ, E-B2-1 wollte das vermeiden; `protokoll` bliebe davon frei, weil nur
+   ein Provider dazukommt); (c) ob der Personenschlüssel dafür neu erzeugt wird.
+   Bis zur Sicherheitsphase ginge das, weil zu deren Beginn ohnehin alle Schlüssel
+   neu entstehen. Vor B3.
 
 ## 11. Entscheidungen
 
@@ -646,3 +685,4 @@ tragen die Tests die Spezifikation. Anleitung zum Review: [go-review.md](go-revi
 | 2026-11-23 | **Umzug in neue Repos** (App-Anf. 7.34, Kevin: „Ja, Umstellung“): Backend mit unveränderter Historie nach `FairPlayer4/auvilo-backend`, App bereinigt nach `FairPlayer4/auvilo` (OV5); alte Repos bleiben privat als Archiv. Workload Identity Federation auf die neue Repo-ID (`infra/variablen.tf`, angewendet 2026-11-23, danach `tofu plan` ohne Änderungen; Probe-Deploy von Hand aus dem neuen Repo grün, Revision `server-00026-6j4`). Nach dem Umschalten auf öffentlich: Secret Scanning mit Push Protection, Dependabot-Alerts, nur SHA-festgelegte Actions, Fork-PRs erst nach Freigabe; Regeln `main` nur per PR, `develop` ohne Force-Push, beide nicht löschbar, ohne Ausnahmen (Gegenprobe: Push auf `main` abgelehnt). Keine Pflicht-Checks wegen `paths-ignore` bei Doku-PRs. Alte Repos archiviert (privat), Deploy-Key der App-CI gelöscht. CI wieder auf `develop` und bei PRs (ersetzt „CI nur auf `main`“ vom 2026-11-13); PRs aus Forks erst nach Freigabe, deployt wird weiter nur nach einem Push auf `main`. Lokale Ordner, GCP-Projekt, Go-Modulpfade und Zweck-Labels bleiben |
 | 2026-11-23 | **Format v2 des Schlüssel-Backups** (SE6, Kevin: „Ja, Format v2“): Der AEAD-Schlüssel ist HKDF-SHA256 aus dem Wiederherstellungsschlüssel mit Label `avlreminder/backupschluessel/v2`, zugehörige Daten `avlreminder/backup/v2\n` + Konto-ID; geschrieben wird nur noch v2. Gelesen wird auch v1, damit Kevins Backup aus dem Eigenbetrieb aufgeht; der Rückfall fällt zu Beginn der Sicherheitsphase weg (neuer Wiederherstellungsschlüssel, neues Backup). Kein Versionsbyte: Die Authentifizierung entscheidet, Mischformen gehen nicht auf. Feste Testvektoren `backup-v2.json` mit demselben Bund wie `inhalt.json`. Der Server bleibt unverändert (speichert das Chiffrat undurchsichtig); die App bekommt v2 mit dem nächsten Stand von `gradle/backend-commit.txt`. |
 | 2026-11-24 | **CI statt lokaler Pflichtprüfung** (Kevin: „Ja, umstellen“): Seit dem öffentlichen Repo sind GitHub-Minuten kostenlos. Die CI auf `develop`, `main` und bei PRs ist die maßgebliche Prüfung: nach dem Push den Lauf abwarten, nach `main` nur mit grüner PR-CI. Dazu kamen actionlint (Job `rest`) und der Image-Test (Job `image`) in `ci.yml`, die bisher nur `pruefen.sh voll` hatte. `werkzeuge/pruefen.sh` bleibt als Werkzeug (Fehler nachstellen, schnelle Rückmeldung), ist aber keine Pflicht mehr. Ersetzt die Pflicht aus der Entscheidung vom 2026-11-13. In der App ersetzt die CI das strenge Bauen vor einem PR; lokal gebaut wird dort ohnehin für die APK. |
+| 2026-12-08 | **Post-Quanten- bzw. hybride Verschlüsselung als Ziel** (Kevin: „alles wichtige auf Post Quantum Verschlüsslung bzw. Hybride Verschlüsslung umstellen“): Was Inhalte oder Schlüssel langfristig schützt, wird hybrid (klassisch + Post-Quanten). Zuerst der Umschlag für Freigabe-Schlüssel mit X-Wing vor B3 (B3-9, offene Frage 5), Signaturen später; Symmetrisches mit 256 Bit bleibt, wie es ist. Stand der Bibliotheken in Kap. 4.1. | Schutz gegen „jetzt speichern, später entschlüsseln“ und gegen Schwachstellen, die jemand (auch mit KI) in einem einzelnen Verfahren findet: Bei hybriden Verfahren muss beides brechen. Hybrid statt nur Post-Quanten, weil ML-KEM und ML-DSA noch jung sind. |
