@@ -299,9 +299,9 @@ Optionales Backup der Nachweis-Fotos und -Audios mit einem Kontingent, zum Preis
     nichts ein. Der Test-Client auf JDK 21 kann es nicht (erst JDK 27 mit JEP 527,
     eventuell ein Backport nach 25).
   - **Bibliotheken:** Tink 1.24 kann X-Wing, ML-DSA, SLH-DSA und Composite ML-DSA,
-    aber nur über **Conscrypt**. Auf Android hängt das von der Version der
-    Plattform-Erweiterung ab, auf der JVM braucht es `conscrypt-openjdk-uber`
-    (nativ, vgl. E-B2-1).
+    aber nur über **Conscrypt**. X-Wing gibt es nur auf Android, sicher ab Android 17
+    (Kap. 10, Frage 5). Für ML-DSA bräuchte die JVM `conscrypt-openjdk-uber` (nativ,
+    vgl. E-B2-1).
 - MLS (RFC 9420) ist für kleine Gruppen überdimensioniert, höchstens späteres Lernthema.
 
 ### 4.2 Metadaten (bewusst nicht verschlüsselt)
@@ -549,14 +549,28 @@ tragen die Tests die Spezifikation. Anleitung zum Review: [go-review.md](go-revi
 4. **Eigene Domain** für Löschseite und Datenschutzerklärung (P10)? Für Play reicht
    `*.run.app`; vor dem Wechsel des OAuth-Zustimmungsbildschirms in *Produktion*
    prüfen, ob Google eine bestätigte Domain verlangt. Vor dem Play-Store-Release.
-5. **X-Wing-Umschlag (B3-9):** Tink kann X-Wing nur über Conscrypt. Zu klären ist,
-   (a) ab welcher Android-Version bzw. SDK-Erweiterung die Plattform es kann und ob
-   das bei `minSdk = 34` für alle Geräte der Familie reicht, sonst Rückfall oder
-   Conscrypt mitliefern; (b) wie der Test-Client es bekommt (`conscrypt-openjdk-uber`
-   ist nativ, E-B2-1 wollte das vermeiden; `protokoll` bliebe davon frei, weil nur
-   ein Provider dazukommt); (c) ob der Personenschlüssel dafür neu erzeugt wird.
-   Bis zur Sicherheitsphase ginge das, weil zu deren Beginn ohnehin alle Schlüssel
-   neu entstehen. Vor B3.
+5. **X-Wing-Umschlag (B3-9):** Geklärt am 2026-12-08, wann die Plattform X-Wing kann:
+   - Tink 1.24 ruft die Plattform-API `android.crypto.hpke.Hpke` auf und gibt X-Wing frei
+     ab **Android 17 (API 37)** oder ab Android 12 mit S-Erweiterung ≥ 22. Dazu muss
+     Conscrypt `XWING` kennen (Bytecode von `XWingHpkeConscryptEncrypt`).
+   - Im SDK 37.0 steht `Hpke` nur ab API 37, ohne Eintrag für eine Erweiterung
+     (`api-versions.xml`). Für Android 12 bis 16 ist es also nicht dokumentiert.
+   - Emulatoren: API 37 hat S-Erweiterung 22, und Conscrypt kennt
+     `XWING/HKDF_SHA256/CHACHA20POLY1305`. API 34 hat S-Erweiterung 7, Conscrypt ohne
+     X-Wing.
+   - **Folge:** Sicher geht es nur ab Android 17. Conscrypt mitzuliefern hilft nicht,
+     weil Tink nur die Plattform-API nutzt. Auf der JVM, also im Test-Client und in
+     den Unit-Tests von `protokoll`, bietet Tink X-Wing gar nicht an.
+
+   Noch offen:
+   - (a) Haben alle Geräte, die teilen sollen, Android 17? Sonst B3 erst ab Android 17
+     anbieten oder einen anderen Weg finden (Bouncy Castle o. Ä., kein Eigenbau).
+   - (b) Wie prüfen wir es ohne JVM? Instrumentierte Tests auf dem Emulator API 37,
+     Testvektoren aus Go (`crypto/hpke`, `MLKEM768X25519`).
+   - (c) Wird der Personenschlüssel dafür neu erzeugt? Bis zur Sicherheitsphase
+     ginge das, weil zu deren Beginn ohnehin alle Schlüssel neu entstehen.
+
+   Vor B3.
 
 ## 11. Entscheidungen
 
