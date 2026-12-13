@@ -5,7 +5,7 @@ angegeben.
 
 | Werkzeug | Version | Zweck | Installiert über |
 |---|---|---|---|
-| Go | 1.27.3 | Server | `winget GoLang.Go` |
+| Go | 1.27.3 (go.mod verlangt seit 2026-12-13 mindestens 1.27.5, wegen GO-2026-7052; das lokale Go lädt die passende Version selbst, oder `winget upgrade GoLang.Go`) | Server | `winget GoLang.Go` |
 | golangci-lint | 2.15.0 | Linter-Sammlung für Go | `winget GolangCI.golangci-lint` |
 | govulncheck | aktuell | bekannte Sicherheitslücken in Abhängigkeiten | `go install golang.org/x/vuln/cmd/govulncheck@latest` |
 | protoc-gen-go | 1.36.12 | Go-Code aus Protobuf erzeugen | `go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12` |
