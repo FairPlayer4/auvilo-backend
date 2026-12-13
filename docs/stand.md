@@ -21,7 +21,8 @@ Etappe **B0** ist angelegt (OpenTofu, `infra/`):
 - Logs gehen in den Bucket `logs-eu` (europe-west1, 30 Tage); der globale
   `_Default`-Bucket bekommt nichts mehr. `_Required` (Admin-Audit) bleibt global.
 - Workload Identity Federation für GitHub Actions (nur Repo
-  `FairPlayer4/avlreminder-backend`, nur Branch `main`), Dienstkonto `deploy` darf
+  `FairPlayer4/auvilo-backend` über die Repo-ID, nur Branch `main`; bis 2026-11-23
+  `FairPlayer4/avlreminder-backend`), Dienstkonto `deploy` darf
   Images ins Repo `container` hochladen und den Dienst `server` ändern (B1)
 Etappe **B1** ist angelegt (2026-11-01, `infra/server.tf`):
 - Cloud-Run-Dienst `server` (0–2 Instanzen, 256 MiB, CPU nur bei Anfragen),
@@ -52,8 +53,9 @@ Etappe **B2b** ist angelegt (2026-11-03 bis 11-10):
 - Egress-Alarm (`infra/alarm.tf`: Mail bei mehr als 1 GiB in 23 Stunden) und
   Absenz-Alarm („Kill-Switch wird nicht mehr aufgerufen“, 23,5 h).
 - Deploy nur nach grüner CI auf `main` (WIF-Bedingung auf `deploy.yml`, seit 2026-11-10).
-  Seit 2026-11-13 läuft die CI nur noch auf `main` (ohne reine Doku-Merges); lokal
-  prüft `werkzeuge/pruefen.sh`. Das Server-Image prüft erst der Deploy vor dem Hochladen.
+  Die CI läuft auf `develop`, `main` und bei PRs (ohne reine Doku-Änderungen) und ist
+  seit 2026-11-24 die maßgebliche Prüfung, mit actionlint und Image-Test;
+  `werkzeuge/pruefen.sh` ist nur noch Werkzeug.
 - Zustand von OpenTofu: Bucket `avlreminder-exp-1ef2-tfstate` (europe-west1,
   versioniert), angelegt per `gcloud`
 
@@ -129,10 +131,13 @@ Einzelheiten stehen in den Entwürfen, in git und in den Review-Berichten
 | B1 | Go-Server auf Cloud Run, Google-Login ([b1-entwurf.md](b1-entwurf.md)) | fertig, in der Cloud getestet (2026-11-01) |
 | B2 | Schlüsselmodell, Schlüssel-Backup, Kotlin-Client ([b2-entwurf.md](b2-entwurf.md)) | fertig, in der Cloud getestet (2026-11-02) |
 | B2b | Daten-Backup einer Person: Datensicherung in Cloud Storage, Freischaltung neuer Geräte (E-B2b-13), Tageslimits, Fassungen (R-4), Diagnose-Log ([b2b-entwurf.md](b2b-entwurf.md), [diagnose-entwurf.md](diagnose-entwurf.md)) | Server und Client fertig, zuletzt in der Cloud getestet am 2026-11-10 (Limits, Fassungen, Trennen ab 150 %); App-Einbindung: App-Repo `docs/stand.md` |
-| B3 | Teilen zwischen Personen | nicht begonnen; Vorgaben in [anforderungen.md](anforderungen.md) Kap. 4.6; davor die Sicherheitsphase |
+| B3 | Teilen zwischen Personen | nicht begonnen; Vorgaben in [anforderungen.md](anforderungen.md) Kap. 4.6 (B3-1 bis B3-9); nur ab Android 17 (B3-9); davor die Sicherheitsphase |
 
-Letzter Deploy: PR #26 am 2026-11-14 (Fristen aus P5: `zuletzt_aktiv`, Grabsteine),
-Revision `server-00024-2gg`, bereit; der Job `aufraeumen` hat dasselbe Image.
+Letzter Deploy: Probe-Deploy von Hand aus dem neuen Repo `auvilo-backend` am 2026-11-23
+(gleicher Code wie PR #27), Revision `server-00026-6j4`, bereit; der Job `aufraeumen` hat
+dasselbe Image; danach `tofu plan` ohne Änderungen. Davor: PR #27 am 2026-11-19 (Review Lauf 11), Revision `server-00025-gh4`,
+bereit; der Job `aufraeumen` hat dasselbe Image, ein Lauf von Hand endete mit
+„Aufräumen beendet“ (`verwaist_geloescht=0`).
 
 ## Offen
 1. **Eigenbetrieb** seit 2026-11-07: Die App sichert Kevins echte Daten in der Cloud;
@@ -141,7 +146,8 @@ Revision `server-00024-2gg`, bereit; der Job `aufraeumen` hat dasselbe Image.
    `CLAUDE.md`). Die Desktop-Client-ID des Test-Clients bleibt bis dahin.
    **Vorher fertig** (Sicherheits- und Datenschutzprüfung 2026-11-12, Liste dort):
    Konto löschen, Bestätigung mit der Displaysperre (beide in der App V1.3c2, noch
-   nicht installiert), Format v2 mit HKDF-Labels,
+   nicht installiert), Format v2 mit HKDF-Labels (in `protokoll` seit 2026-11-23, App
+   bekommt es mit dem nächsten backend-commit),
    A-15 neu in der App (App V1.3c3, 2026-11-15, noch nicht installiert), Dokumente. **Konto löschen:** Server und Client fertig
    (2026-11-12). Die Infrastruktur steht in `infra/aufraeumen.tf`
    (Cloud Run Job `aufraeumen`, täglich 4 Uhr per Cloud Scheduler, Rolle
@@ -168,14 +174,17 @@ Revision `server-00024-2gg`, bereit; der Job `aufraeumen` hat dasselbe Image.
 2. **App-Einbindung** (Schritte 1–5, Wiederherstellen R-1…R-6): App-Repo
    `docs/stand.md`; dort auch die Gerätetests.
 3. **Review-Punkte:** `.review/state.md`, Abschnitt „Offen“.
-4. **B3:** Vorgaben B3-1 bis B3-8 (anforderungen.md Kap. 4.6), offene Fragen in Kap. 10.
+4. **B3:** Vorgaben B3-1 bis B3-9 (anforderungen.md Kap. 4.6; B3-9: Umschlag hybrid mit X-Wing, Ziel Post-Quanten/hybrid seit 2026-12-08), offene Fragen in Kap. 10.
 5. **Vor der Veröffentlichung des App-Repos** (App-Anf. 7.34, 2026-11-14): Zugang nur
    nach Freigabe über Kennungen (ID7) und Kostengrenzen gegen Angriffe (ID8) sind
    **umgesetzt und deployt (2026-11-14, PR #25)**. Freigegeben sind App- und
-   Test-Konto; der Test-Client wurde vorher wie erwartet abgelehnt und meldet sich danach an. Offen: die App
-   zeigt die Kennung bei „nicht freigegeben“ an (App-Repo). Die Server-URL bleibt
-   beim Zurücksetzen dieselbe.
-6. **Review Lauf 11 umgesetzt (2026-11-19, auf `develop`, noch nicht in `main`):**
+   Test-Konto; der Test-Client wurde vorher wie erwartet abgelehnt und meldet sich danach an. Die App
+   zeigt die Kennung bei „nicht freigegeben“ an. Die Server-URL bleibt
+   beim Zurücksetzen dieselbe. **Umzug 2026-11-23:** Backend unverändert in das neue Repo
+   `FairPlayer4/auvilo-backend`, App mit bereinigter Historie nach `FairPlayer4/auvilo`
+   (App-Anf. 7.34 OV5); CI wieder auf `develop` und bei PRs (OV6). Die alten Repos
+   bleiben privat als Archiv.
+6. **Review Lauf 11 umgesetzt und deployt (2026-11-19, PR #27):**
    Konto löschen meldet gelöscht, sobald der Zugang weg ist, und der Client prüft
    nach einem Fehler per Erneuern; die Kennung kommt nicht mehr ins Log; der Lauf
    löscht Sicherungen und Schlüssel-Backups ohne Konto (älter als 1 h). Der

@@ -15,7 +15,9 @@ Nutzer“). Einzelheiten stehen in den verlinkten Entwürfen und im Code (`// KR
 - **Datenminimierung:** Konto mit Erstellungstag und Tag der letzten Aktivität statt
   Zeitpunkten; nach 90 Tagen Sperre bleibt vom Gerät nur ein Grabstein; Logs ohne Inhalte;
   Diagnose-Logger nimmt keine freien Zeichenketten an.
-- **Offen:** Format v2 mit HKDF-Labels (SE6).
+- **Ein Schlüssel, ein Zweck:** Backup-Schlüssel und Freischaltschlüssel sind per HKDF
+  mit eigenem Label aus dem Wiederherstellungsschlüssel abgeleitet (Format v2, SE6,
+  seit 2026-11-23).
 
 ## Vertraulichkeit (lit. b)
 - **Zugang zum Dienst:** nur Google-Konten auf der Freigabeliste (ID7); neue Geräte
@@ -37,9 +39,11 @@ Nutzer“). Einzelheiten stehen in den verlinkten Entwürfen und im Code (`// KR
   Sicherheitsphase (Werte aus dem Eigenbetrieb gelten als bekannt).
 
 ## Integrität (lit. b)
-- Anmelden und Erneuern sind mit dem Geräteschlüssel signiert (Ed25519); Chiffrate
-  sind authentisiert (AEAD), Zähler im Kopf verhindern das unbemerkte Einspielen
-  älterer Sicherungen.
+- Anmelden und Erneuern sind mit dem Geräteschlüssel signiert (ECDSA P-256 im Android
+  Keystore, E-B1-2); Sitzungs-Token tragen einen HMAC-SHA256 des Servers. Die
+  Freischaltung mit dem Wiederherstellungsschlüssel signiert die Geräte-ID mit dem
+  daraus abgeleiteten Freischaltschlüssel (Ed25519). Chiffrate sind authentisiert
+  (AEAD), Zähler im Kopf verhindern das unbemerkte Einspielen älterer Sicherungen.
 - Schreiben nur mit erwarteter Version (`ifGenerationMatch`, Versionen im
   Schlüssel-Backup).
 - Code: Tests als Spezifikation (zu jeder Erlaubnis ein Ablehnungsfall), `go vet`,
@@ -75,7 +79,8 @@ Nutzer“). Einzelheiten stehen in den verlinkten Entwürfen und im Code (`// KR
 - Konto löschen in der App: umgesetzt in V1.3c2 (App-Branch `feature/konto-loeschen`, 2026-11-14), noch nicht installiert ([README.md](README.md), K1).
 
 ## Überprüfung und Organisation (lit. d)
-- Lokales Prüfskript wie die CI (`werkzeuge/pruefen.sh`), CI auf `main`, Tests in der
+- CI auf `develop`, `main` und bei PRs, nach `main` nur mit grüner CI; lokales
+  Prüfskript wie die CI (`werkzeuge/pruefen.sh`), Tests in der
   Cloud nach Änderungen an Löschen, Limits und Kill-Switch (`stand.md`).
 - Review-Läufe mit Gedächtnis (`.review/state.md`); Sicherheits- und
   Datenschutzprüfung 2026-11-12.

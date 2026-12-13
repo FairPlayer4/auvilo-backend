@@ -277,6 +277,31 @@ Optionales Backup der Nachweis-Fotos und -Audios mit einem Kontingent, zum Preis
   (verpackt mit dem Wiederherstellungsschlüssel).
 - Verfahren: X25519, Ed25519, XChaCha20-Poly1305 bzw. AES-GCM über **Google Tink**
   oder libsodium – keine Eigenbauten. [E, P: Tink-Formate in Kotlin und Go]
+- **Post-Quanten- und hybride Verfahren (Ziel, Kap. 11, 2026-12-08):** Alles, was
+  Inhalte oder Schlüssel langfristig schützt, kommt auf **hybride** Verfahren
+  (klassisch + Post-Quanten, z. B. X25519 + ML-KEM-768). Zwei Gründe: Was heute
+  mitgeschnitten oder auf dem Server liegt, soll ein späterer Quantenrechner nicht
+  öffnen („jetzt speichern, später entschlüsseln“). Und findet jemand, etwa mit KI,
+  eine Schwachstelle in einem der Verfahren, schützt das andere weiter. Hybrid statt
+  nur Post-Quanten, weil ML-KEM und ML-DSA noch jung sind.
+  Stand und Reihenfolge (geprüft 2026-12-08):
+  - **Schon sicher:** alles Symmetrische mit 256 Bit (XChaCha20-Poly1305, HKDF- und
+    HMAC-SHA256, Wiederherstellungsschlüssel, Schlüssel-Backup, Datensicherung).
+  - **Zuerst, vor B3:** der Umschlag für Freigabe-Schlüssel (HPKE an den
+    Personenschlüssel) mit **X-Wing** statt DHKEM X25519 (B3-9, Kap. 10).
+  - **Später** (eine Fälschung wird erst möglich, wenn es einen Quantenrechner gibt;
+    alte Daten werden dadurch nicht lesbar): Signaturen hybrid, also
+    Personenschlüssel und Freischaltschlüssel mit Composite ML-DSA + Ed25519 und den
+    Geräteschlüssel mit ML-DSA im Android Keystore (ab Android 17; ob StrongBox es
+    kann, ist offen). Der Server prüft mit `crypto/mldsa` (Go ≥ 1.26). Das
+    Composite-Format von Tink gibt es in Go nicht fertig.
+  - **TLS:** handeln Google-Frontend und Client aus (X25519MLKEM768); dafür stellen wir
+    nichts ein. Der Test-Client auf JDK 21 kann es nicht (erst JDK 27 mit JEP 527,
+    eventuell ein Backport nach 25).
+  - **Bibliotheken:** Tink 1.24 kann X-Wing, ML-DSA, SLH-DSA und Composite ML-DSA,
+    aber nur über **Conscrypt**. X-Wing gibt es nur auf Android, sicher ab Android 17
+    (Kap. 10, Frage 5). Für ML-DSA bräuchte die JVM `conscrypt-openjdk-uber` (nativ,
+    vgl. E-B2-1).
 - MLS (RFC 9420) ist für kleine Gruppen überdimensioniert, höchstens späteres Lernthema.
 
 ### 4.2 Metadaten (bewusst nicht verschlüsselt)
@@ -380,8 +405,9 @@ nicht (Kap. 11, 2026-11-12). Wird in der Datenschutzerklärung so benannt.
   mehrere Nutzer gibt (Kap. 11, 2026-11-12).
 - SE6 **Ein Schlüssel, ein Zweck:** Aus dem Wiederherstellungsschlüssel wird jeder
   benutzte Schlüssel per HKDF mit eigenem Label abgeleitet (Schlüssel-Backup und
-  Freischaltschlüssel); heute dient er zugleich direkt als AEAD-Schlüssel. Als
-  Format v2 vor der Rotation, weil danach kein altes Backup mehr gelesen werden muss.
+  Freischaltschlüssel). Als Format v2 vor der Rotation, weil danach kein altes Backup
+  mehr gelesen werden muss. **Umgesetzt 2026-11-23** in `protokoll`
+  ([formate.md](formate.md)); v1 wird bis zur Sicherheitsphase noch gelesen.
 
 ### 4.6 Vorgaben für B3 (Review-Lauf 9, A2 und A4, festgehalten 2026-11-10; B3-5 bis B3-8 aus der Sicherheitsprüfung vom 2026-11-12)
 - B3-1 **Die Geräteliste des Servers ist nur eine Zugangssperre.** Maßgeblich für die
@@ -414,6 +440,19 @@ nicht (Kap. 11, 2026-11-12). Wird in der Datenschutzerklärung so benannt.
 - B3-8 **Bekannte Grenze bis B4:** Personenschlüssel sind langlebig; wer einen
   erbeutet, liest bis zur Rotation (B4) alles mit. In Datenschutzerklärung und TOMs
   benennen.
+- B3-9 **Umschläge hybrid mit X-Wing** (Kap. 4.1, Kap. 11 2026-12-08): Der
+  Personenschlüssel zum Entpacken bekommt HPKE mit KEM **X-Wing** (X25519 +
+  ML-KEM-768) statt DHKEM X25519. Umschläge liegen auf dem Server und wären sonst
+  der erste Angriffspunkt für „jetzt speichern, später entschlüsseln“. Format und
+  Zusammenhang (B3-2) bleiben gleich, es ändert sich nur der Keyset-Typ. Was
+  vorher zu klären ist, steht in Kap. 10, Frage 5.
+  **Teilen gibt es vorerst nur ab Android 17** (Kap. 11, 2026-12-13), weil Tink
+  X-Wing nur dort sicher anbietet. Die App behält `minSdk = 34`; Sicherung,
+  Wiederherstellung und alles ohne Teilen laufen weiter auf älteren Geräten.
+  Ein Gerät unter Android 17 bietet Teilen nicht an und kann geteilte Inhalte
+  nicht lesen. Die App sagt das, statt die Funktion stumm wegzulassen. Ob ein
+  Gerät X-Wing kann, entscheidet eine Prüfung zur Laufzeit, nicht die
+  Versionsnummer allein: Läuft X-Wing nicht, gilt das Gerät als zu alt.
 
 ## 5. Architektur [E]
 
@@ -517,6 +556,34 @@ tragen die Tests die Spezifikation. Anleitung zum Review: [go-review.md](go-revi
 4. **Eigene Domain** für Löschseite und Datenschutzerklärung (P10)? Für Play reicht
    `*.run.app`; vor dem Wechsel des OAuth-Zustimmungsbildschirms in *Produktion*
    prüfen, ob Google eine bestätigte Domain verlangt. Vor dem Play-Store-Release.
+5. **X-Wing-Umschlag (B3-9):** Geklärt am 2026-12-08, wann die Plattform X-Wing kann:
+   - Tink 1.24 ruft die Plattform-API `android.crypto.hpke.Hpke` auf und gibt X-Wing frei
+     ab **Android 17 (API 37)** oder ab Android 12 mit S-Erweiterung ≥ 22. Dazu muss
+     Conscrypt `XWING` kennen (Bytecode von `XWingHpkeConscryptEncrypt`).
+   - Im SDK 37.0 steht `Hpke` nur ab API 37, ohne Eintrag für eine Erweiterung
+     (`api-versions.xml`). Für Android 12 bis 16 ist es also nicht dokumentiert.
+   - Emulatoren: API 37 hat S-Erweiterung 22, und Conscrypt kennt
+     `XWING/HKDF_SHA256/CHACHA20POLY1305`. API 34 hat S-Erweiterung 7, Conscrypt ohne
+     X-Wing.
+   - **Folge:** Sicher geht es nur ab Android 17. Conscrypt mitzuliefern hilft nicht,
+     weil Tink nur die Plattform-API nutzt. Auf der JVM, also im Test-Client und in
+     den Unit-Tests von `protokoll`, bietet Tink X-Wing gar nicht an.
+
+   - (a) **Entschieden 2026-12-13:** Teilen gibt es vorerst nur ab Android 17
+     (B3-9). Einen anderen Weg für ältere Geräte (Bouncy Castle o. Ä., kein
+     Eigenbau) suchen wir erst, wenn es nötig wird.
+
+   Noch offen:
+   - (b) Wie prüfen wir es ohne JVM? Instrumentierte Tests auf dem Emulator API 37,
+     Testvektoren aus Go (`crypto/hpke`, `MLKEM768X25519`).
+   - (c) Wird der Personenschlüssel dafür neu erzeugt? Bis zur Sicherheitsphase
+     ginge das, weil zu deren Beginn ohnehin alle Schlüssel neu entstehen.
+   - (d) Wann entsteht der X-Wing-Schlüssel? Erzeugen kann ihn nur ein Gerät ab
+     Android 17. Ist das erste Gerät einer Person älter, entsteht er erst, wenn
+     ein Gerät ab Android 17 das Teilen einschaltet. Dann kommt er ins
+     Schlüssel-Backup wie die übrigen Schlüssel.
+
+   Vor B3.
 
 ## 11. Entscheidungen
 
@@ -640,3 +707,10 @@ tragen die Tests die Spezifikation. Anleitung zum Review: [go-review.md](go-revi
 | 2026-11-15 | **Löschseite im Web** (P10, Kevin): Pflicht für den Play Store, vor dem Release. *Mit Google anmelden* stellt einen Löschantrag wie in der App (7 Tage Wartezeit ohne freigeschaltetes Gerät), weil der Server keine E-Mail-Adressen kennt. Hosting als eigener Cloud-Run-Dienst `web` in der EU-Region unter `*.run.app`, im kostenlosen Kontingent; eine günstige eigene Domain erst, wenn der OAuth-Zustimmungsbildschirm in *Produktion* geht und Google sie verlangt (Kap. 10, Frage 4). Ersetzt den Hinweis „GitHub Pages reicht“ in gcp-einrichtung.md (nicht nur EU) |
 | 2026-11-15 | **Erster KI-Anwendungsfall: Schnellerinnerung aus Sprache** (K7, Kevin: „Ja alle Punkte passen, erst lokal, dann per Bestätigung mit Hinweis Cloud KI“): Spracherkennung und Zeitangabe zuerst lokal in der App, die Erinnerung entsteht sofort und auch ohne Netz. Die Cloud-KI wertet nur Sätze aus, die der lokale Parser nicht versteht, und nur nach Freigabe je Anfrage; K3 bleibt unverändert. Strukturierte Ausgabe statt mehrerer Versuche, Prüfung im Server und in der App, die KI rechnet keine Uhrzeiten. Teil von B5; App-Seite in App-Anf. 7.35 |
 | 2026-11-19 | **Anfragealarm bleibt bei 10.000 Anfragen je Stunde** (Review Lauf 11, Frage 3; Kevin: „Alle Fragen nach Vorschlag umsetzen“): Jeder, auch ohne Konto, kann den Kill-Switch so mit Anfragen für weniger als einen Cent auslösen (Cloud Run: 0,40 $ je Million Anfragen) und alle Dienste der Region sperren. Das ist bewusst so: Kosten gehen vor Verfügbarkeit, und abgelehnte Anfragen kosten genauso. Die Richtlinie meldet sich alle 30 Minuten erneut beim Kill-Switch (`renotify_interval`), weil Eventarc eine verlorene Meldung nicht wiederholt. Der Pfad Alarm → Pub/Sub → Kill-Switch wird einmal in der Cloud getestet (eigene Richtlinie mit niedriger Schwelle auf einen Testdienst). Die Schwelle prüfen vor dem ersten weiteren Nutzer ([b2b-entwurf.md](b2b-entwurf.md)) |
+| 2026-11-19 | **R-4 „ältere Fassung einspielen“ in `protokoll`** (Review Lauf 11, Empfehlung; Kevin: „Ja, R-4“): `Sicherungsablauf.fassungEinspielen(archiv, version, …)` entschlüsselt, prüft das Schema, fragt nach und spielt ein. Danach merkt sich das Gerät `max(Untergrenze, Zähler der Fassung)` und Version 0. Die Version muss größer als 0 sein; „die neueste“ bleibt `wiederherstellen`. | Der Zähler darf nicht sinken (E-B2b-3), sonst nähme der Server eine ältere Sicherung als neueste an. Version 0 statt der Version der Fassung: Mit ihr scheiterte jede weitere Sicherung an der Versionsprüfung; mit 0 ersetzt die nächste die neueste Fassung, eine fremde erst nach Rückfrage (W-7). Ablehnen merkt sich nichts, Einspielen beendet ein Ruhen wie Wiederherstellen. |
+| 2026-11-19 | **Einrichtung vergleicht den Schlüsselbund mit dem Backup** (Review Lauf 11, Empfehlung; Kevin: „Ja, Fingerabdruck“): Schaltet sich ein Gerät mit Schlüsseln, aber ohne Freischaltung mit dem Wiederherstellungsschlüssel frei, vergleicht `protokoll` den Bund auf dem Gerät mit dem aus dem Backup (alle geheimen Schlüssel, nicht nur der Fingerabdruck des Personenschlüssels). Weicht er ab, legt das Gerät den Bund aus dem Backup ab, schaltet sich erst dann frei und meldet `AusBackup`. | Das Backup ist der Bund, den alle anderen Geräte haben; mit einem eigenen Bund wären die Sicherungen gegenseitig unlesbar. Übernehmen statt Abbrechen, weil der Mensch mit dem Wiederherstellungsschlüssel gerade bewiesen hat, dass ihm das Backup gehört; der alte Bund schützt nichts, was andere Geräte lesen. Der Fingerabdruck allein deckt den Tresor nicht ab. Ablegen vor dem Freischalten, damit das Gerät nie mit dem abweichenden Bund freigeschaltet ist. |
+| 2026-11-23 | **Umzug in neue Repos** (App-Anf. 7.34, Kevin: „Ja, Umstellung“): Backend mit unveränderter Historie nach `FairPlayer4/auvilo-backend`, App bereinigt nach `FairPlayer4/auvilo` (OV5); alte Repos bleiben privat als Archiv. Workload Identity Federation auf die neue Repo-ID (`infra/variablen.tf`, angewendet 2026-11-23, danach `tofu plan` ohne Änderungen; Probe-Deploy von Hand aus dem neuen Repo grün, Revision `server-00026-6j4`). Nach dem Umschalten auf öffentlich: Secret Scanning mit Push Protection, Dependabot-Alerts, nur SHA-festgelegte Actions, Fork-PRs erst nach Freigabe; Regeln `main` nur per PR, `develop` ohne Force-Push, beide nicht löschbar, ohne Ausnahmen (Gegenprobe: Push auf `main` abgelehnt). Keine Pflicht-Checks wegen `paths-ignore` bei Doku-PRs. Alte Repos archiviert (privat), Deploy-Key der App-CI gelöscht. CI wieder auf `develop` und bei PRs (ersetzt „CI nur auf `main`“ vom 2026-11-13); PRs aus Forks erst nach Freigabe, deployt wird weiter nur nach einem Push auf `main`. Lokale Ordner, GCP-Projekt, Go-Modulpfade und Zweck-Labels bleiben |
+| 2026-11-23 | **Format v2 des Schlüssel-Backups** (SE6, Kevin: „Ja, Format v2“): Der AEAD-Schlüssel ist HKDF-SHA256 aus dem Wiederherstellungsschlüssel mit Label `avlreminder/backupschluessel/v2`, zugehörige Daten `avlreminder/backup/v2\n` + Konto-ID; geschrieben wird nur noch v2. Gelesen wird auch v1, damit Kevins Backup aus dem Eigenbetrieb aufgeht; der Rückfall fällt zu Beginn der Sicherheitsphase weg (neuer Wiederherstellungsschlüssel, neues Backup). Kein Versionsbyte: Die Authentifizierung entscheidet, Mischformen gehen nicht auf. Feste Testvektoren `backup-v2.json` mit demselben Bund wie `inhalt.json`. Der Server bleibt unverändert (speichert das Chiffrat undurchsichtig); die App bekommt v2 mit dem nächsten Stand von `gradle/backend-commit.txt`. |
+| 2026-11-24 | **CI statt lokaler Pflichtprüfung** (Kevin: „Ja, umstellen“): Seit dem öffentlichen Repo sind GitHub-Minuten kostenlos. Die CI auf `develop`, `main` und bei PRs ist die maßgebliche Prüfung: nach dem Push den Lauf abwarten, nach `main` nur mit grüner PR-CI. Dazu kamen actionlint (Job `rest`) und der Image-Test (Job `image`) in `ci.yml`, die bisher nur `pruefen.sh voll` hatte. `werkzeuge/pruefen.sh` bleibt als Werkzeug (Fehler nachstellen, schnelle Rückmeldung), ist aber keine Pflicht mehr. Ersetzt die Pflicht aus der Entscheidung vom 2026-11-13. In der App ersetzt die CI das strenge Bauen vor einem PR; lokal gebaut wird dort ohnehin für die APK. |
+| 2026-12-08 | **Post-Quanten- bzw. hybride Verschlüsselung als Ziel** (Kevin: „alles wichtige auf Post Quantum Verschlüsslung bzw. Hybride Verschlüsslung umstellen“): Was Inhalte oder Schlüssel langfristig schützt, wird hybrid (klassisch + Post-Quanten). Zuerst der Umschlag für Freigabe-Schlüssel mit X-Wing vor B3 (B3-9, offene Frage 5), Signaturen später; Symmetrisches mit 256 Bit bleibt, wie es ist. Stand der Bibliotheken in Kap. 4.1. | Schutz gegen „jetzt speichern, später entschlüsseln“ und gegen Schwachstellen, die jemand (auch mit KI) in einem einzelnen Verfahren findet: Bei hybriden Verfahren muss beides brechen. Hybrid statt nur Post-Quanten, weil ML-KEM und ML-DSA noch jung sind. |
+| 2026-12-13 | **Teilen (B3) vorerst nur ab Android 17** (Kevin: „Teilen erst ab Android 17 wäre erstmal vertretbar“): Der X-Wing-Umschlag (B3-9) läuft mit Tink nur auf Android 17 sicher (Kap. 10, Frage 5). Die App behält `minSdk = 34`; ältere Geräte sichern und stellen wieder her wie bisher, bieten Teilen aber nicht an und sagen das. Ob ein Gerät X-Wing kann, prüft die App zur Laufzeit. | Kein Eigenbau und keine zweite Krypto-Bibliothek nur für ältere Geräte. Hybrid von Anfang an statt eines klassischen Umschlags, der später umgestellt werden müsste. Ein anderer Weg für ältere Geräte kommt erst, wenn er gebraucht wird. |

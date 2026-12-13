@@ -6,7 +6,7 @@
 # Bauen (aus dem Ordner server/): docker build -t server .
 # Die Basis-Images sind per Digest festgelegt; Dependabot schlägt Updates vor.
 
-FROM golang:1.27-trixie@sha256:c65ecfe613b539ac74c62a4c3b2c27e8f8a6076384c8f27e8a3c0f3be17cc385 AS bauen
+FROM golang:1.27-trixie@sha256:0927a69e8e51ee2a7c8a9eebd81faf0dc9b363f3192a7e84f8c9b41635565f3c AS bauen
 WORKDIR /src
 
 # Erst nur die Abhängigkeiten laden: Diese Schicht bleibt im Cache, solange
@@ -19,7 +19,7 @@ COPY . .
 # -trimpath: keine lokalen Pfade in der Datei. -s -w: ohne Debug-Infos (kleiner).
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /server ./cmd/server
 
-FROM gcr.io/distroless/static-debian13:nonroot@sha256:25ac8f0c3b2334a9eb05452266bd4697864a8c8ef0ef71e5e6480d7f92868329
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=bauen /server /server
 USER nonroot:nonroot
 ENTRYPOINT ["/server"]
