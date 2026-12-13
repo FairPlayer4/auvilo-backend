@@ -136,7 +136,10 @@ Einzelheiten stehen in den Entwürfen, in git und in den Review-Berichten
 Letzter Deploy: PR #7 im neuen Repo am 2026-12-13 (Format v2, Dependabot, GO-2026-7052 mit
 x/net 0.64.0 und Go 1.27.5), automatisch nach grüner CI auf `main`, Revision
 `server-00027-pq9`; der Deploy setzt dasselbe Image auch für den Job `aufraeumen`. Der
-Kill-Switch läuft noch mit dem alten Stand, bis `tofu apply` ihn neu baut. Davor:
+Kill-Switch wurde am selben Tag per `tofu apply` neu gebaut (Revision
+`killswitch-00011-hug`, nur Quell-ZIP und Funktion geändert, danach `tofu plan` ohne
+Änderungen). Der Buildpack für `go127` bringt Go 1.27.4 mit; wegen `go 1.27.5` in
+`go.mod` lädt Go beim Bauen selbst 1.27.5 nach (im Cloud-Build-Log zu sehen). Davor:
 Probe-Deploy von Hand aus dem neuen Repo `auvilo-backend` am 2026-11-23
 (gleicher Code wie PR #27), Revision `server-00026-6j4`, bereit; danach `tofu plan` ohne
 Änderungen. Davor: PR #27 am 2026-11-19 (Review Lauf 11), Revision `server-00025-gh4`,
