@@ -446,6 +446,13 @@ nicht (Kap. 11, 2026-11-12). Wird in der Datenschutzerklärung so benannt.
   der erste Angriffspunkt für „jetzt speichern, später entschlüsseln“. Format und
   Zusammenhang (B3-2) bleiben gleich, es ändert sich nur der Keyset-Typ. Was
   vorher zu klären ist, steht in Kap. 10, Frage 5.
+  **Teilen gibt es vorerst nur ab Android 17** (Kap. 11, 2026-12-13), weil Tink
+  X-Wing nur dort sicher anbietet. Die App behält `minSdk = 34`; Sicherung,
+  Wiederherstellung und alles ohne Teilen laufen weiter auf älteren Geräten.
+  Ein Gerät unter Android 17 bietet Teilen nicht an und kann geteilte Inhalte
+  nicht lesen. Die App sagt das, statt die Funktion stumm wegzulassen. Ob ein
+  Gerät X-Wing kann, entscheidet eine Prüfung zur Laufzeit, nicht die
+  Versionsnummer allein: Läuft X-Wing nicht, gilt das Gerät als zu alt.
 
 ## 5. Architektur [E]
 
@@ -562,13 +569,19 @@ tragen die Tests die Spezifikation. Anleitung zum Review: [go-review.md](go-revi
      weil Tink nur die Plattform-API nutzt. Auf der JVM, also im Test-Client und in
      den Unit-Tests von `protokoll`, bietet Tink X-Wing gar nicht an.
 
+   - (a) **Entschieden 2026-12-13:** Teilen gibt es vorerst nur ab Android 17
+     (B3-9). Einen anderen Weg für ältere Geräte (Bouncy Castle o. Ä., kein
+     Eigenbau) suchen wir erst, wenn es nötig wird.
+
    Noch offen:
-   - (a) Haben alle Geräte, die teilen sollen, Android 17? Sonst B3 erst ab Android 17
-     anbieten oder einen anderen Weg finden (Bouncy Castle o. Ä., kein Eigenbau).
    - (b) Wie prüfen wir es ohne JVM? Instrumentierte Tests auf dem Emulator API 37,
      Testvektoren aus Go (`crypto/hpke`, `MLKEM768X25519`).
    - (c) Wird der Personenschlüssel dafür neu erzeugt? Bis zur Sicherheitsphase
      ginge das, weil zu deren Beginn ohnehin alle Schlüssel neu entstehen.
+   - (d) Wann entsteht der X-Wing-Schlüssel? Erzeugen kann ihn nur ein Gerät ab
+     Android 17. Ist das erste Gerät einer Person älter, entsteht er erst, wenn
+     ein Gerät ab Android 17 das Teilen einschaltet. Dann kommt er ins
+     Schlüssel-Backup wie die übrigen Schlüssel.
 
    Vor B3.
 
@@ -700,3 +713,4 @@ tragen die Tests die Spezifikation. Anleitung zum Review: [go-review.md](go-revi
 | 2026-11-23 | **Format v2 des Schlüssel-Backups** (SE6, Kevin: „Ja, Format v2“): Der AEAD-Schlüssel ist HKDF-SHA256 aus dem Wiederherstellungsschlüssel mit Label `avlreminder/backupschluessel/v2`, zugehörige Daten `avlreminder/backup/v2\n` + Konto-ID; geschrieben wird nur noch v2. Gelesen wird auch v1, damit Kevins Backup aus dem Eigenbetrieb aufgeht; der Rückfall fällt zu Beginn der Sicherheitsphase weg (neuer Wiederherstellungsschlüssel, neues Backup). Kein Versionsbyte: Die Authentifizierung entscheidet, Mischformen gehen nicht auf. Feste Testvektoren `backup-v2.json` mit demselben Bund wie `inhalt.json`. Der Server bleibt unverändert (speichert das Chiffrat undurchsichtig); die App bekommt v2 mit dem nächsten Stand von `gradle/backend-commit.txt`. |
 | 2026-11-24 | **CI statt lokaler Pflichtprüfung** (Kevin: „Ja, umstellen“): Seit dem öffentlichen Repo sind GitHub-Minuten kostenlos. Die CI auf `develop`, `main` und bei PRs ist die maßgebliche Prüfung: nach dem Push den Lauf abwarten, nach `main` nur mit grüner PR-CI. Dazu kamen actionlint (Job `rest`) und der Image-Test (Job `image`) in `ci.yml`, die bisher nur `pruefen.sh voll` hatte. `werkzeuge/pruefen.sh` bleibt als Werkzeug (Fehler nachstellen, schnelle Rückmeldung), ist aber keine Pflicht mehr. Ersetzt die Pflicht aus der Entscheidung vom 2026-11-13. In der App ersetzt die CI das strenge Bauen vor einem PR; lokal gebaut wird dort ohnehin für die APK. |
 | 2026-12-08 | **Post-Quanten- bzw. hybride Verschlüsselung als Ziel** (Kevin: „alles wichtige auf Post Quantum Verschlüsslung bzw. Hybride Verschlüsslung umstellen“): Was Inhalte oder Schlüssel langfristig schützt, wird hybrid (klassisch + Post-Quanten). Zuerst der Umschlag für Freigabe-Schlüssel mit X-Wing vor B3 (B3-9, offene Frage 5), Signaturen später; Symmetrisches mit 256 Bit bleibt, wie es ist. Stand der Bibliotheken in Kap. 4.1. | Schutz gegen „jetzt speichern, später entschlüsseln“ und gegen Schwachstellen, die jemand (auch mit KI) in einem einzelnen Verfahren findet: Bei hybriden Verfahren muss beides brechen. Hybrid statt nur Post-Quanten, weil ML-KEM und ML-DSA noch jung sind. |
+| 2026-12-13 | **Teilen (B3) vorerst nur ab Android 17** (Kevin: „Teilen erst ab Android 17 wäre erstmal vertretbar“): Der X-Wing-Umschlag (B3-9) läuft mit Tink nur auf Android 17 sicher (Kap. 10, Frage 5). Die App behält `minSdk = 34`; ältere Geräte sichern und stellen wieder her wie bisher, bieten Teilen aber nicht an und sagen das. Ob ein Gerät X-Wing kann, prüft die App zur Laufzeit. | Kein Eigenbau und keine zweite Krypto-Bibliothek nur für ältere Geräte. Hybrid von Anfang an statt eines klassischen Umschlags, der später umgestellt werden müsste. Ein anderer Weg für ältere Geräte kommt erst, wenn er gebraucht wird. |
