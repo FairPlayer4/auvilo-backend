@@ -6,7 +6,7 @@ require (
 	cloud.google.com/go/billing v1.28.1
 	cloud.google.com/go/iam v1.15.1
 	cloud.google.com/go/run v1.25.0
-	github.com/GoogleCloudPlatform/functions-framework-go v1.9.2
+	github.com/GoogleCloudPlatform/functions-framework-go v1.9.3
 	github.com/cloudevents/sdk-go/v2 v2.16.2
 	google.golang.org/api v0.317.0
 	google.golang.org/protobuf v1.36.12
