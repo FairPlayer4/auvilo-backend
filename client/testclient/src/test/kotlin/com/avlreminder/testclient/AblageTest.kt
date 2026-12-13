@@ -28,7 +28,7 @@ class AblageTest {
     fun `kaputte Datei meldet sich ohne ihren Inhalt`(fall: Fall) {
         // Ein unbekanntes Feld (andere Version) und ein Wert, der nicht passt.
         File(ordner, fall.datei).writeText("""{"kontoId":"k","neuesFeld":"$GEHEIM","token":"$GEHEIM","zaehler":"$GEHEIM"}""")
-        val e = assertThrows(Bedienfehler::class.java) { fall.lesen(Ablage(ordner)) }
+        val e = assertThrows(Bedienfehler::class.java) { val _ = fall.lesen(Ablage(ordner)) }
         assertFalse(e.message!!.contains(GEHEIM), "Meldung zitiert die Datei: ${e.message}")
         assertNull(e.cause, "Ursache würde mit Stacktrace ausgegeben")
         assertTrue(e.message!!.contains(fall.datei), "Meldung nennt die Datei nicht: ${e.message}")
