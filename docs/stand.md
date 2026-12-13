@@ -133,7 +133,9 @@ Einzelheiten stehen in den Entwürfen, in git und in den Review-Berichten
 | B2b | Daten-Backup einer Person: Datensicherung in Cloud Storage, Freischaltung neuer Geräte (E-B2b-13), Tageslimits, Fassungen (R-4), Diagnose-Log ([b2b-entwurf.md](b2b-entwurf.md), [diagnose-entwurf.md](diagnose-entwurf.md)) | Server und Client fertig, zuletzt in der Cloud getestet am 2026-11-10 (Limits, Fassungen, Trennen ab 150 %); App-Einbindung: App-Repo `docs/stand.md` |
 | B3 | Teilen zwischen Personen | nicht begonnen; Vorgaben in [anforderungen.md](anforderungen.md) Kap. 4.6 (B3-1 bis B3-9); nur ab Android 17 (B3-9); davor die Sicherheitsphase |
 
-Letzter Deploy: PR #7 im neuen Repo am 2026-12-13 (Format v2, Dependabot, GO-2026-7052 mit
+Letzter Deploy: PR #11 am 2026-12-13 (Dependabot #8 und #9: secretmanager, go-oidc,
+grpc; Functions-Framework für den Kill-Switch), Revision `server-00028-8wh`; der
+Kill-Switch hatte #8 schon mit dem `tofu apply` unten bekommen. Davor: PR #7 im neuen Repo am 2026-12-13 (Format v2, Dependabot, GO-2026-7052 mit
 x/net 0.64.0 und Go 1.27.5), automatisch nach grüner CI auf `main`, Revision
 `server-00027-pq9`; der Deploy setzt dasselbe Image auch für den Job `aufraeumen`. Der
 Kill-Switch wurde am selben Tag per `tofu apply` neu gebaut (Revision

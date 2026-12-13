@@ -100,7 +100,8 @@ class AdapterTest {
                 if (a.gzip) ex.responseHeaders.add("Content-Encoding", "gzip")
                 // Länge 0 heißt bei HttpServer: chunked, ohne Längenangabe.
                 ex.sendResponseHeaders(200, if (a.ohneLaenge) 0 else inhalt.size.toLong())
-                runCatching { ex.responseBody.use { it.write(inhalt) } } // der Client darf vorher auflegen
+                // Der Client darf vorher auflegen; ein Fehler beim Schreiben wird bewusst verworfen.
+                val _ = runCatching { ex.responseBody.use { it.write(inhalt) } }
                 return@createContext
             }
             val (status, typ, inhalt) = when (a) {
@@ -241,7 +242,7 @@ class AdapterTest {
     fun `jeder Aufruf holt das Token neu`(fall: TokenFall) {
         antwort = Antwort.Ok(fall.antwort)
         val tokens = ArrayDeque(listOf("erstes", "zweites"))
-        runBlocking { repeat(2) { fall.aufruf(verbindung()) { tokens.removeFirst() } } }
+        runBlocking { repeat(2) { val _ = fall.aufruf(verbindung()) { tokens.removeFirst() } } }
         assertEquals(listOf("Bearer erstes", "Bearer zweites"), anfragen.map { it.autorisierung })
     }
 

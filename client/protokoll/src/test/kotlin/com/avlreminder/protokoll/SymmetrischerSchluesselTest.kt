@@ -58,7 +58,8 @@ class SymmetrischerSchluesselTest {
     fun `lehnt ab`(fall: Ablehnung) {
         val s = SymmetrischerSchluessel.erzeugen()
         val chiffrat = s.verschluesseln(klartext, zugehoerig)
-        assertThrows<EntschluesselnFehlgeschlagen> { fall.versuch(s, chiffrat) }
+        // `val _ =` verwirft das Ergebnis ausdrücklich: Der Aufruf soll ohnehin scheitern.
+        assertThrows<EntschluesselnFehlgeschlagen> { val _ = fall.versuch(s, chiffrat) }
     }
 
     companion object {
