@@ -1,8 +1,9 @@
 # Entwurf Etappe B3: Teilen zwischen Personen
 
-> Stand: 2026-12-18, **Entwurf zur Besprechung**. Vorschläge sind als E-B3-n
-> markiert und gelten erst nach Kevins Bestätigung (dann auch in
-> [anforderungen.md](anforderungen.md), Kap. 11). Grundlage: Anforderungen
+> Stand: 2026-12-18. **Bestätigt am 2026-12-18:** E-B3-1, E-B3-3, E-B3-4, E-B3-8
+> und E-B3-9 (Kevin: „Ja, alle fünf Empfehlungen übernehmen“; auch in
+> [anforderungen.md](anforderungen.md), Kap. 11). E-B3-2, E-B3-5, E-B3-6 und
+> E-B3-7 sind noch Vorschläge. Grundlage: Anforderungen
 > Kap. 3.2 (Kontakte und Freigaben), 3.3 (Synchronisation), 4.1 (Schlüsselmodell),
 > 4.6 (B3-1 bis B3-9), Kap. 10 Frage 5 (X-Wing, Fallback) und Kap. 11 vom
 > 2026-12-18 (B3 im Eigenbetrieb).
@@ -52,14 +53,14 @@ Freischaltung, Mitgliedschaft, Format und Größe und vergibt die Reihenfolge im
 Die Mitgliederliste des Servers ist nur eine **Zugangssperre**; maßgeblich ist für
 die Clients das signierte Log der Freigabe (F5, B3-1, Review vom 2026-11-05, E11).
 
-## Entscheidungen (Vorschläge)
+## Entscheidungen
 
-### E-B3-1: Öffentliches Bündel statt einzelner Schlüssel, Fingerabdruck nur über die Identität
+### E-B3-1: Öffentliches Bündel statt einzelner Schlüssel, Fingerabdruck nur über die Identität (bestätigt 2026-12-18)
 Heute bildet `OeffentlicherPersonenschluessel.fingerabdruck()` den Hash über beide
 öffentlichen Teile (Verpacken und Prüfen). Käme später der X-Wing-Schlüssel dazu
 (Frage 5 (d)), änderte sich der Fingerabdruck, und jeder Kontakt müsste neu scannen.
 
-**Vorschlag:** Die **Identität** einer Person ist ihr Ed25519-Schlüssel; der
+**Entschieden:** Die **Identität** einer Person ist ihr Ed25519-Schlüssel; der
 Fingerabdruck geht nur über ihn. Die Schlüssel zum Verpacken stehen in einem
 **Bündel**, das die Person mit diesem Schlüssel signiert:
 
@@ -81,7 +82,7 @@ braucht die Zustimmung aus E-B3-5, auch wenn die Signatur stimmt.
 Kosten: Bis zur Sicherheitsphase nichts, weil dann alle Schlüssel neu entstehen.
 Der Fingerabdruck in der App (A-15, „Schlüssel“ im Test-Client) ändert sich einmal.
 
-### E-B3-2: Signiertes Geräte-Log der eigenen Geräte (B3-1)
+### E-B3-2: Signiertes Geräte-Log der eigenen Geräte (B3-1, Vorschlag)
 Seit E-B2b-13 entscheidet der Server, welche Geräte freigeschaltet sind. Ein
 manipulierter Server könnte ein Gerät als freigeschaltet führen. An die Schlüssel
 käme es nicht (die gibt es nur über das Schlüssel-Backup mit dem
@@ -100,7 +101,7 @@ des Servers mit dem Log; weicht sie ab, gibt es ein Diagnose-Ereignis und einen
 Hinweis, aber das Gerät folgt der Liste nicht (B3-1). Bestehende Geräte bekommen
 ihren Eintrag beim ersten Start mit B3 nachträglich.
 
-### E-B3-3: Kontakte per QR, beide Richtungen, ohne Kontaktliste auf dem Server
+### E-B3-3: Kontakte per QR, beide Richtungen, ohne Kontaktliste auf dem Server (bestätigt 2026-12-18)
 Der QR-Code enthält nur Formatversion, Konto-ID und Fingerabdruck (16 Byte), damit
 er klein und gut lesbar bleibt. Das Bündel kommt vom Server und muss zum gescannten
 Fingerabdruck passen (B3-7). Ein X-Wing-Schlüssel (1.216 Byte) passte zwar noch in
@@ -116,7 +117,7 @@ einen QR-Code, aber nur in einen sehr dichten.
   wer den QR-Code gesehen hat. Annehmen muss die eingeladene Person trotzdem
   (E-B3-4).
 
-### E-B3-4: Freigaben, Umschläge und Mitgliedschaft
+### E-B3-4: Freigaben, Umschläge und Mitgliedschaft (bestätigt 2026-12-18)
 - **Freigabe-ID** zufällig (128 Bit) vom anlegenden Gerät, damit Anlegen
   wiederholbar ist.
 - **Freigabe-Schlüssel** XChaCha20-Poly1305 (Tink), mit Version (B3-6); in B3 nur
@@ -135,7 +136,7 @@ einen QR-Code, aber nur in einen sehr dichten.
   Eingeladenen als Kontakt hat.
 - **Rollen:** jedes Mitglied hat das Feld `rolle`, vorerst immer `mitglied` (F5).
 
-### E-B3-5: Stufe je Freigabe und Herabstufung nur mit Zustimmung (B3-9)
+### E-B3-5: Stufe je Freigabe und Herabstufung nur mit Zustimmung (B3-9, Vorschlag)
 Die erste Operation einer Freigabe legt die **Stufe** fest: `xwing` oder
 `klassisch`. Sie ist signiert wie jede Operation. Ein Client lehnt in einer
 X-Wing-Freigabe klassische Umschläge ab, außer es gibt im Log eine Operation
@@ -149,7 +150,7 @@ Weil die Regel im Client sitzt, kann der Server sie nicht umgehen: Unterschlägt
 einen X-Wing-Schlüssel, fällt das nach E-B3-1 auf, und ohne Zustimmungen nimmt
 niemand den klassischen Umschlag an. Hochstufen kommt mit der Rotation (B4).
 
-### E-B3-6: Operationen: erst signieren, dann verschlüsseln
+### E-B3-6: Operationen: erst signieren, dann verschlüsseln (Vorschlag)
 Eine **Operation** (S1) ist ein Proto in `proto/avlreminder/inhalt/v1/` (nur
 Clients lesen es) mit:
 - `operation_id` (zufällig, macht Wiederholen idempotent, S7),
@@ -173,7 +174,7 @@ unbekannt, meldet er das (Hinweis und Diagnose-Ereignis), statt weiterzumachen.
 Dieser Teil ist **KRITISCH** und wird tabellengetrieben mit einem Server-Doppel
 getestet, das weglässt, umsortiert und Verläufe trennt.
 
-### E-B3-7: Konflikte generisch in `protokoll`, Inhalt in der App
+### E-B3-7: Konflikte generisch in `protokoll`, Inhalt in der App (Vorschlag)
 `protokoll` kennt keine Reminder. Es mischt drei Arten von Änderungen, und die App
 bildet ihre Felder darauf ab:
 - `FeldSetzen(pfad, wert)`: Last-Writer-Wins je Feld nach `uhr`, bei Gleichstand
@@ -189,13 +190,13 @@ ohne App-Modell (CLAUDE.md), und neue Felder brauchen kein neues Format. Eigensc
 für die Tests: Gleiche Menge an Operationen in beliebiger Reihenfolge ergibt
 denselben Stand.
 
-### E-B3-8: Was zuerst geteilt wird
+### E-B3-8: Was zuerst geteilt wird (bestätigt 2026-12-18)
 F4 lässt offen, was geteilt wird, bis die Reminder in der App fertig sind.
-**Vorschlag:** ein einzelner Reminder mit Text, Zeitplan, Checkliste und
+**Entschieden:** ein einzelner Reminder mit Text, Zeitplan, Checkliste und
 Erledigt-Status; Verlauf und Nachweis-Text später. Fotos, Audio und Standort nie
 (App 8.4). Das genaue Feld-Mapping steht im kurzen App-Entwurf für B3d.
 
-### E-B3-9: Konto löschen und Freigaben
+### E-B3-9: Konto löschen und Freigaben (bestätigt 2026-12-18)
 Beim Löschen eines Kontos (B1, auch der tägliche Job `aufraeumen`):
 - Bündel und Geräte-Log werden gelöscht,
 - das Konto verschwindet aus den Mitgliederlisten, seine Umschläge werden gelöscht,
@@ -296,11 +297,10 @@ Jeder Schritt endet mit grüner CI, Deploy und Cloud-Test.
 - **Metadaten:** Der Server sieht, wer mit wem teilt, wie oft und wie viel (4.2).
 
 ## Fragen an Kevin
-1. **E-B3-1:** Fingerabdruck nur über den Ed25519-Schlüssel, Verpack-Schlüssel im
-   signierten Bündel? (Empfehlung: ja.)
-2. **E-B3-3:** Kontakt nur, wenn beide einander scannen? (Empfehlung: ja.)
-3. **E-B3-4:** Neue Freigaben erst nach Annehmen sichtbar? (Empfehlung: ja.)
-4. **E-B3-8:** Zuerst ein einzelner Reminder mit Text, Zeitplan, Checkliste und
-   Erledigt-Status? (Empfehlung: ja.)
-5. **E-B3-9:** Operationen eines gelöschten Kontos bleiben in den Freigaben der
-   anderen? (Empfehlung: ja.)
+Beantwortet am 2026-12-18, alle wie empfohlen: Fingerabdruck nur über den
+Ed25519-Schlüssel (E-B3-1), Kontakt nur mit Scan in beide Richtungen (E-B3-3),
+neue Freigaben erst nach Annehmen sichtbar (E-B3-4), zuerst ein einzelner Reminder
+(E-B3-8), Operationen eines gelöschten Kontos bleiben (E-B3-9).
+
+Noch offen: Gelten auch die technischen Vorschläge E-B3-2, E-B3-5, E-B3-6 und
+E-B3-7 als bestätigt?
