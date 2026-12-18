@@ -295,6 +295,169 @@ func (*BackupLoeschenResponse) Descriptor() ([]byte, []int) {
 	return file_avlreminder_v1_schluessel_proto_rawDescGZIP(), []int{5}
 }
 
+type XwingSchluesselAblegenRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Privates X-Wing-Keyset (Tink, Binärformat), verschlüsselt mit dem
+	// Tresorschlüssel (XChaCha20-Poly1305) im Kotlin-Modul "protokoll". Höchstens
+	// 4 KiB.
+	Chiffrat      []byte `protobuf:"bytes,1,opt,name=chiffrat,proto3" json:"chiffrat,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *XwingSchluesselAblegenRequest) Reset() {
+	*x = XwingSchluesselAblegenRequest{}
+	mi := &file_avlreminder_v1_schluessel_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *XwingSchluesselAblegenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*XwingSchluesselAblegenRequest) ProtoMessage() {}
+
+func (x *XwingSchluesselAblegenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_avlreminder_v1_schluessel_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use XwingSchluesselAblegenRequest.ProtoReflect.Descriptor instead.
+func (*XwingSchluesselAblegenRequest) Descriptor() ([]byte, []int) {
+	return file_avlreminder_v1_schluessel_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *XwingSchluesselAblegenRequest) GetChiffrat() []byte {
+	if x != nil {
+		return x.Chiffrat
+	}
+	return nil
+}
+
+type XwingSchluesselAblegenResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *XwingSchluesselAblegenResponse) Reset() {
+	*x = XwingSchluesselAblegenResponse{}
+	mi := &file_avlreminder_v1_schluessel_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *XwingSchluesselAblegenResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*XwingSchluesselAblegenResponse) ProtoMessage() {}
+
+func (x *XwingSchluesselAblegenResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_avlreminder_v1_schluessel_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use XwingSchluesselAblegenResponse.ProtoReflect.Descriptor instead.
+func (*XwingSchluesselAblegenResponse) Descriptor() ([]byte, []int) {
+	return file_avlreminder_v1_schluessel_proto_rawDescGZIP(), []int{7}
+}
+
+type XwingSchluesselHolenRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *XwingSchluesselHolenRequest) Reset() {
+	*x = XwingSchluesselHolenRequest{}
+	mi := &file_avlreminder_v1_schluessel_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *XwingSchluesselHolenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*XwingSchluesselHolenRequest) ProtoMessage() {}
+
+func (x *XwingSchluesselHolenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_avlreminder_v1_schluessel_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use XwingSchluesselHolenRequest.ProtoReflect.Descriptor instead.
+func (*XwingSchluesselHolenRequest) Descriptor() ([]byte, []int) {
+	return file_avlreminder_v1_schluessel_proto_rawDescGZIP(), []int{8}
+}
+
+type XwingSchluesselHolenResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Chiffrat      []byte                 `protobuf:"bytes,1,opt,name=chiffrat,proto3" json:"chiffrat,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *XwingSchluesselHolenResponse) Reset() {
+	*x = XwingSchluesselHolenResponse{}
+	mi := &file_avlreminder_v1_schluessel_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *XwingSchluesselHolenResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*XwingSchluesselHolenResponse) ProtoMessage() {}
+
+func (x *XwingSchluesselHolenResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_avlreminder_v1_schluessel_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use XwingSchluesselHolenResponse.ProtoReflect.Descriptor instead.
+func (*XwingSchluesselHolenResponse) Descriptor() ([]byte, []int) {
+	return file_avlreminder_v1_schluessel_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *XwingSchluesselHolenResponse) GetChiffrat() []byte {
+	if x != nil {
+		return x.Chiffrat
+	}
+	return nil
+}
+
 var File_avlreminder_v1_schluessel_proto protoreflect.FileDescriptor
 
 const file_avlreminder_v1_schluessel_proto_rawDesc = "" +
@@ -311,11 +474,19 @@ const file_avlreminder_v1_schluessel_proto_rawDesc = "" +
 	"\bchiffrat\x18\x01 \x01(\fR\bchiffrat\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x03R\aversion\"\x17\n" +
 	"\x15BackupLoeschenRequest\"\x18\n" +
-	"\x16BackupLoeschenResponse2\xaf\x02\n" +
+	"\x16BackupLoeschenResponse\";\n" +
+	"\x1dXwingSchluesselAblegenRequest\x12\x1a\n" +
+	"\bchiffrat\x18\x01 \x01(\fR\bchiffrat\" \n" +
+	"\x1eXwingSchluesselAblegenResponse\"\x1d\n" +
+	"\x1bXwingSchluesselHolenRequest\":\n" +
+	"\x1cXwingSchluesselHolenResponse\x12\x1a\n" +
+	"\bchiffrat\x18\x01 \x01(\fR\bchiffrat2\x9b\x04\n" +
 	"\x10SchluesselDienst\x12b\n" +
 	"\x0fBackupSpeichern\x12&.avlreminder.v1.BackupSpeichernRequest\x1a'.avlreminder.v1.BackupSpeichernResponse\x12V\n" +
 	"\vBackupHolen\x12\".avlreminder.v1.BackupHolenRequest\x1a#.avlreminder.v1.BackupHolenResponse\x12_\n" +
-	"\x0eBackupLoeschen\x12%.avlreminder.v1.BackupLoeschenRequest\x1a&.avlreminder.v1.BackupLoeschenResponseB\xd2\x01\n" +
+	"\x0eBackupLoeschen\x12%.avlreminder.v1.BackupLoeschenRequest\x1a&.avlreminder.v1.BackupLoeschenResponse\x12w\n" +
+	"\x16XwingSchluesselAblegen\x12-.avlreminder.v1.XwingSchluesselAblegenRequest\x1a..avlreminder.v1.XwingSchluesselAblegenResponse\x12q\n" +
+	"\x14XwingSchluesselHolen\x12+.avlreminder.v1.XwingSchluesselHolenRequest\x1a,.avlreminder.v1.XwingSchluesselHolenResponseB\xd2\x01\n" +
 	"\x12com.avlreminder.v1B\x0fSchluesselProtoP\x01ZRgithub.com/FairPlayer4/avlreminder-backend/server/gen/avlreminder/v1;avlreminderv1\xa2\x02\x03AXX\xaa\x02\x0eAvlreminder.V1\xca\x02\x0eAvlreminder\\V1\xe2\x02\x1aAvlreminder\\V1\\GPBMetadata\xea\x02\x0fAvlreminder::V1b\x06proto3"
 
 var (
@@ -330,24 +501,32 @@ func file_avlreminder_v1_schluessel_proto_rawDescGZIP() []byte {
 	return file_avlreminder_v1_schluessel_proto_rawDescData
 }
 
-var file_avlreminder_v1_schluessel_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
+var file_avlreminder_v1_schluessel_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_avlreminder_v1_schluessel_proto_goTypes = []any{
-	(*BackupSpeichernRequest)(nil),  // 0: avlreminder.v1.BackupSpeichernRequest
-	(*BackupSpeichernResponse)(nil), // 1: avlreminder.v1.BackupSpeichernResponse
-	(*BackupHolenRequest)(nil),      // 2: avlreminder.v1.BackupHolenRequest
-	(*BackupHolenResponse)(nil),     // 3: avlreminder.v1.BackupHolenResponse
-	(*BackupLoeschenRequest)(nil),   // 4: avlreminder.v1.BackupLoeschenRequest
-	(*BackupLoeschenResponse)(nil),  // 5: avlreminder.v1.BackupLoeschenResponse
+	(*BackupSpeichernRequest)(nil),         // 0: avlreminder.v1.BackupSpeichernRequest
+	(*BackupSpeichernResponse)(nil),        // 1: avlreminder.v1.BackupSpeichernResponse
+	(*BackupHolenRequest)(nil),             // 2: avlreminder.v1.BackupHolenRequest
+	(*BackupHolenResponse)(nil),            // 3: avlreminder.v1.BackupHolenResponse
+	(*BackupLoeschenRequest)(nil),          // 4: avlreminder.v1.BackupLoeschenRequest
+	(*BackupLoeschenResponse)(nil),         // 5: avlreminder.v1.BackupLoeschenResponse
+	(*XwingSchluesselAblegenRequest)(nil),  // 6: avlreminder.v1.XwingSchluesselAblegenRequest
+	(*XwingSchluesselAblegenResponse)(nil), // 7: avlreminder.v1.XwingSchluesselAblegenResponse
+	(*XwingSchluesselHolenRequest)(nil),    // 8: avlreminder.v1.XwingSchluesselHolenRequest
+	(*XwingSchluesselHolenResponse)(nil),   // 9: avlreminder.v1.XwingSchluesselHolenResponse
 }
 var file_avlreminder_v1_schluessel_proto_depIdxs = []int32{
 	0, // 0: avlreminder.v1.SchluesselDienst.BackupSpeichern:input_type -> avlreminder.v1.BackupSpeichernRequest
 	2, // 1: avlreminder.v1.SchluesselDienst.BackupHolen:input_type -> avlreminder.v1.BackupHolenRequest
 	4, // 2: avlreminder.v1.SchluesselDienst.BackupLoeschen:input_type -> avlreminder.v1.BackupLoeschenRequest
-	1, // 3: avlreminder.v1.SchluesselDienst.BackupSpeichern:output_type -> avlreminder.v1.BackupSpeichernResponse
-	3, // 4: avlreminder.v1.SchluesselDienst.BackupHolen:output_type -> avlreminder.v1.BackupHolenResponse
-	5, // 5: avlreminder.v1.SchluesselDienst.BackupLoeschen:output_type -> avlreminder.v1.BackupLoeschenResponse
-	3, // [3:6] is the sub-list for method output_type
-	0, // [0:3] is the sub-list for method input_type
+	6, // 3: avlreminder.v1.SchluesselDienst.XwingSchluesselAblegen:input_type -> avlreminder.v1.XwingSchluesselAblegenRequest
+	8, // 4: avlreminder.v1.SchluesselDienst.XwingSchluesselHolen:input_type -> avlreminder.v1.XwingSchluesselHolenRequest
+	1, // 5: avlreminder.v1.SchluesselDienst.BackupSpeichern:output_type -> avlreminder.v1.BackupSpeichernResponse
+	3, // 6: avlreminder.v1.SchluesselDienst.BackupHolen:output_type -> avlreminder.v1.BackupHolenResponse
+	5, // 7: avlreminder.v1.SchluesselDienst.BackupLoeschen:output_type -> avlreminder.v1.BackupLoeschenResponse
+	7, // 8: avlreminder.v1.SchluesselDienst.XwingSchluesselAblegen:output_type -> avlreminder.v1.XwingSchluesselAblegenResponse
+	9, // 9: avlreminder.v1.SchluesselDienst.XwingSchluesselHolen:output_type -> avlreminder.v1.XwingSchluesselHolenResponse
+	5, // [5:10] is the sub-list for method output_type
+	0, // [0:5] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
@@ -364,7 +543,7 @@ func file_avlreminder_v1_schluessel_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_avlreminder_v1_schluessel_proto_rawDesc), len(file_avlreminder_v1_schluessel_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   6,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

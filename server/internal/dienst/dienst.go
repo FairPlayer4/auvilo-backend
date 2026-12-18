@@ -174,6 +174,8 @@ type backupSpeicher interface {
 	BackupSpeichern(ctx context.Context, kontoID string, chiffrat, freischaltschluessel []byte, erwartet int64, ungeschuetztFuer string, jetzt time.Time) (int64, error)
 	BackupHolen(ctx context.Context, kontoID string) (speicher.Backup, error)
 	BackupLoeschen(ctx context.Context, kontoID string) error
+	XwingSchluesselAblegen(ctx context.Context, kontoID string, chiffrat []byte) error
+	XwingSchluesselHolen(ctx context.Context, kontoID string) ([]byte, error)
 }
 
 type geraetLesen interface {

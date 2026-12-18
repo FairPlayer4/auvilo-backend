@@ -471,9 +471,11 @@ nicht (Kap. 11, 2026-11-12). Wird in der Datenschutzerklärung so benannt.
     keine Herabstufung erzwingen, indem er einen Schlüssel unterschlägt.
   - **Hochstufen:** Eine klassische Freigabe bleibt klassisch, bis ihr Schlüssel
     rotiert wird (B4); bis dahin bleibt der Hinweis.
-  - **Wiederherstellung:** Der X-Wing-Schlüssel liegt im Schlüssel-Backup als
-    eigenes Feld mit den rohen Keyset-Bytes. Ein älteres Gerät liest es nicht ein,
-    sondern lädt es beim nächsten Hochladen unverändert wieder hoch.
+  - **Ablage und Wiederherstellung** (Kap. 11, 2026-12-18, „Weg A“): Der private
+    X-Wing-Schlüssel liegt mit dem Tresorschlüssel verschlüsselt in einem eigenen
+    Platz auf dem Server, je Konto genau einmal. Jedes eigene Gerät holt ihn dort,
+    auch nach einer Wiederherstellung, denn den Tresorschlüssel hat es aus dem
+    Schlüssel-Backup. Das Schlüssel-Backup selbst ändert sich nicht.
   - Ob ein Gerät X-Wing kann, entscheidet eine Prüfung zur Laufzeit, nicht die
     Versionsnummer allein: Läuft X-Wing nicht, gilt das Gerät als älteres Gerät.
 
@@ -609,19 +611,23 @@ tragen die Tests die Spezifikation. Anleitung zum Review: [go-review.md](go-revi
      Der X25519-Schlüssel bleibt für den Fallback, der Signaturschlüssel (Ed25519)
      ebenso. Neu erzeugt wird also nichts außer dem X-Wing-Schlüssel; zu Beginn
      der Sicherheitsphase entstehen ohnehin alle Schlüssel neu.
-   - (d) **Entschieden 2026-12-18:** Der X-Wing-Schlüssel entsteht, wenn das erste
-     Gerät ab Android 17 das Teilen einschaltet, denn dann muss der öffentliche
-     Schlüssel ohnehin auf den Server. Er kommt ins Schlüssel-Backup wie die
-     übrigen Schlüssel. Schalten zwei Geräte gleichzeitig ein, entscheidet die
-     Version des Backups wie bei der Einrichtung: Das langsamere Gerät übernimmt
-     den Schlüssel des schnelleren.
+   - (d) **Entschieden 2026-12-18, am selben Tag angepasst (Weg A):** Der
+     X-Wing-Schlüssel entsteht, wenn das erste Gerät ab Android 17 das Teilen
+     einschaltet, denn dann muss der öffentliche Schlüssel ohnehin auf den Server.
+     ~~Er kommt ins Schlüssel-Backup~~ – das geht nicht: Das Backup ist mit dem
+     Wiederherstellungsschlüssel verschlüsselt, den kein Gerät behält, Clients
+     legen es nur einmal an (`erwartete_version` 0), und die übrigen eigenen
+     Geräte kämen ohne den Wiederherstellungsschlüssel nicht an den neuen
+     Schlüssel. Stattdessen legt das Gerät den privaten Teil mit dem
+     **Tresorschlüssel** verschlüsselt in einem eigenen Platz auf dem Server ab
+     (`XwingSchluesselAblegen`, je Konto nur einmal). Schalten zwei Geräte
+     gleichzeitig ein, übernimmt das langsamere den Schlüssel des schnelleren.
+     Jedes eigene Gerät, auch ein wiederhergestelltes, holt ihn dort.
 
-   - (e) **Entschieden 2026-12-18:** Ältere Geräte und der Test-Client bekommen
-     den X-Wing-Schlüssel mit dem Schlüssel-Backup, können ihn aber nicht
-     benutzen. Er liegt dort als eigenes Feld mit rohen Bytes; sie lesen es nicht
-     ein und laden es unverändert wieder hoch. So ist egal, ob Tink das Keyset dort
-     einlesen könnte. Ein Test prüft, dass das Feld eine Wiederherstellung auf
-     der JVM unverändert übersteht.
+   - (e) **Entschieden 2026-12-18, mit (d) überholt:** Ältere Geräte und der
+     Test-Client holen den X-Wing-Schlüssel nicht; sie brauchen ihn nicht. Das
+     Backup-Feld `person_entpacken_xwing` aus B3b-1 entfällt (Feldnummer 4
+     reserviert); es wurde nie gefüllt.
 
    Vor B3.
 
@@ -760,3 +766,4 @@ tragen die Tests die Spezifikation. Anleitung zum Review: [go-review.md](go-revi
 | 2026-12-18 | **B3 im Eigenbetrieb bauen, Sicherheitsphase erst vor dem ersten echten Teilen** (Kevin: „Ja, so eintragen“): B3 wird mit einem zweiten Google-Konto von Kevin auf seinen eigenen Geräten und nur mit Testinhalten gebaut und getestet. Die Sicherheitsphase beginnt vor dem ersten Teilen mit einer anderen Person, dem ersten Tester oder dem Play Store. Probiert jemand anderes die App aus, auch mit Kevins Zweitkonto, zählt das schon. Die Checkliste in b2b-entwurf.md bekommt die Daten aus B3 und das Zweitkonto. | Die Regel in CLAUDE.md knüpfte schon an einen weiteren Nutzer an; „vor B3“ in stand.md und datenschutz/README.md war strenger als nötig. Bei der Kryptografie von B3 darf Claude so Schlüssel und Umschläge beim Debuggen sehen. In Kauf genommen: Kevins echte Daten bleiben länger mit Schlüsseln geschützt, die als bekannt gelten, und das Zurücksetzen wird größer. |
 | 2026-12-18 | **Entwurf B3: fünf Vorschläge bestätigt** ([b3-entwurf.md](b3-entwurf.md); Kevin: „Ja, alle fünf Empfehlungen übernehmen“): E-B3-1 Fingerabdruck nur über den Ed25519-Schlüssel, Schlüssel zum Verpacken in einem signierten Bündel mit Version; E-B3-3 Kontakt per QR nur mit Scan in beide Richtungen, keine Kontaktliste auf dem Server; E-B3-4 neue Freigaben erst nach Annehmen sichtbar; E-B3-8 zuerst ein einzelner Reminder mit Text, Zeitplan, Checkliste und Erledigt-Status; E-B3-9 Operationen eines gelöschten Kontos bleiben in den Freigaben der anderen. | Kontakte müssen nicht neu scannen, wenn der X-Wing-Schlüssel dazukommt; jede Seite prüft den Schlüssel der anderen; wenig Metadaten auf dem Server; kein ungefragtes Teilen; kleiner erster Schritt; die Operationen gehören zum gemeinsamen Inhalt der anderen. |
 | 2026-12-18 | **Entwurf B3: technische Vorschläge bestätigt** ([b3-entwurf.md](b3-entwurf.md); Kevin: „Ja, alle vier auch bestätigen“): E-B3-2 signiertes Geräte-Log der eigenen Geräte (B3-1); E-B3-5 Stufe je Freigabe in der ersten Operation, Herabstufung nur mit signierter Zustimmung aller bisherigen Mitglieder, geprüft im Client; E-B3-6 Operationen erst signieren, dann verschlüsseln, mit Nummer je Absender und Vorgänger-Hash; E-B3-7 Konflikte allgemein in `protokoll` (Feld setzen, Element hinzufügen und entfernen), Inhalt in der App. | Der Server kann weder Geräte noch Herabstufungen unbemerkt unterschieben, keine fremde Operation umwidmen und nichts unbemerkt weglassen; `protokoll` bleibt ohne App-Modell. |
+| 2026-12-18 | **X-Wing-Schlüssel mit dem Tresorschlüssel auf dem Server („Weg A“)** (Kap. 10, Frage 5 (d), (e); löst „kommt ins Schlüssel-Backup“ aus der Zeile „Personenschlüssel für X-Wing“ ab; Kevin: „Ja, Weg A“): Das erste Gerät ab Android 17, das das Teilen einschaltet, erzeugt den X-Wing-Schlüssel und legt den privaten Teil mit dem Tresorschlüssel verschlüsselt (Zweck und Konto-ID als zugehörige Daten) in einem eigenen Platz auf dem Server ab, je Konto nur einmal. Wer zu spät kommt, übernimmt den vorhandenen. Jedes eigene Gerät holt ihn dort; `BackupLoeschen` und Konto löschen entfernen ihn mit. Das Backup-Feld `person_entpacken_xwing` entfällt. | Das Schlüssel-Backup kann kein Gerät ändern: Es braucht den Wiederherstellungsschlüssel, den nur der Mensch hat, und Clients legen es nur einmal an. Die übrigen eigenen Geräte kämen sonst nie an den Schlüssel. Der Tresorschlüssel ist auf allen eigenen Geräten, auch nach einer Wiederherstellung, und mit 256 Bit symmetrisch auch gegen Quantenrechner sicher. Im eigenen Bündel bekäme jeder Kontakt den verschlüsselten Schlüssel mit. |

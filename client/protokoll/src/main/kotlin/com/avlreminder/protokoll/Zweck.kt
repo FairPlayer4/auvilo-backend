@@ -25,6 +25,9 @@ internal object Zweck {
     /** Datensicherung, verschlüsselt mit dem Tresorschlüssel; dahinter die Konto-ID. */
     const val DATENSICHERUNG = "avlreminder/datensicherung/v1\n"
 
+    /** Privater X-Wing-Schlüssel, verschlüsselt mit dem Tresorschlüssel; dahinter die Konto-ID. */
+    const val XWING_SCHLUESSEL = "avlreminder/xwingschluessel/v1\n"
+
     /**
      * Ein Freigabe-Schlüssel, verpackt für den Personenschlüssel eines Mitglieds;
      * dahinter Freigabe, Version und Empfänger ([Umschlaege.info]).

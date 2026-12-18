@@ -244,3 +244,131 @@ func TestBackupVerlangtGueltigeSitzung(t *testing.T) {
 		t.Errorf("Backup nach abgelehnten Aufrufen: %v", err)
 	}
 }
+
+func (ts *testServer) xwingAblegen(token string, chiffrat []byte) error {
+	_, err := ts.backup.XwingSchluesselAblegen(context.Background(), mitSitzung(&v1.XwingSchluesselAblegenRequest{Chiffrat: chiffrat}, token))
+	return err
+}
+
+func (ts *testServer) xwingHolen(token string) ([]byte, error) {
+	res, err := ts.backup.XwingSchluesselHolen(context.Background(), mitSitzung(&v1.XwingSchluesselHolenRequest{}, token))
+	if err != nil {
+		return nil, err
+	}
+	return res.Msg.GetChiffrat(), nil
+}
+
+// vierKiB (personen_test.go) ist auch die Grenze aus schluessel.proto.
+
+// Weg A (docs/b3-entwurf.md): Das erste Gerät legt den X-Wing-Schlüssel ab,
+// jedes weitere eigene Gerät holt ihn; ein zweites Ablegen ändert nichts.
+func TestXwingSchluesselAblegenUndHolen(t *testing.T) {
+	ts := neuerTestServer(t)
+	handy, laptop := testhilfe.NeuesGeraet(t), testhilfe.NeuesGeraet(t)
+	handySitzung := ts.anmelden(t, "google-kevin", handy).Sitzung.Token
+	laptopSitzung := ts.anmelden(t, "google-kevin", laptop).Sitzung.Token
+	ts.geraetFreischaltenOK(t, handySitzung, laptop.ID())
+	anna := ts.anmelden(t, "google-anna", testhilfe.NeuesGeraet(t)).Sitzung.Token
+
+	t.Run("ohne abgelegten Schlüssel meldet Holen not_found", func(t *testing.T) {
+		_, err := ts.xwingHolen(handySitzung)
+		erwarteCode(t, err, connect.CodeNotFound)
+	})
+	if err := ts.xwingAblegen(handySitzung, []byte("xwing-handy")); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("das zweite Gerät holt den Schlüssel des ersten", func(t *testing.T) {
+		c, err := ts.xwingHolen(laptopSitzung)
+		if err != nil || string(c) != "xwing-handy" {
+			t.Errorf("geholt %q, Fehler %v", c, err)
+		}
+	})
+	// KRITISCH: Nur einmal je Konto; wer zu spät kommt, übernimmt den
+	// vorhandenen, statt ihn zu ersetzen.
+	t.Run("zweites Ablegen meldet already_exists und behält den ersten", func(t *testing.T) {
+		erwarteCode(t, ts.xwingAblegen(laptopSitzung, []byte("xwing-laptop")), connect.CodeAlreadyExists)
+		if c, err := ts.xwingHolen(handySitzung); err != nil || string(c) != "xwing-handy" {
+			t.Errorf("danach %q, Fehler %v", c, err)
+		}
+	})
+	// KRITISCH: Die Konto-ID kommt aus der Sitzung.
+	t.Run("ein anderes Konto bekommt Kevins Schlüssel nicht", func(t *testing.T) {
+		_, err := ts.xwingHolen(anna)
+		erwarteCode(t, err, connect.CodeNotFound)
+	})
+	t.Run("ein anderes Konto legt seinen eigenen ab", func(t *testing.T) {
+		if err := ts.xwingAblegen(anna, []byte("xwing-anna")); err != nil {
+			t.Fatal(err)
+		}
+		if c, err := ts.xwingHolen(handySitzung); err != nil || string(c) != "xwing-handy" {
+			t.Errorf("Kevins danach %q, Fehler %v", c, err)
+		}
+	})
+	// KRITISCH: Backup löschen (Neuanfang) nimmt ihn mit; danach geht ein neuer.
+	t.Run("Backup löschen entfernt ihn, danach lässt sich ein neuer ablegen", func(t *testing.T) {
+		if err := ts.backupLoeschen(handySitzung); err != nil {
+			t.Fatal(err)
+		}
+		_, err := ts.xwingHolen(laptopSitzung)
+		erwarteCode(t, err, connect.CodeNotFound)
+		if c, err := ts.xwingHolen(anna); err != nil || string(c) != "xwing-anna" {
+			t.Errorf("Annas danach %q, Fehler %v", c, err)
+		}
+		if err := ts.xwingAblegen(laptopSitzung, []byte("xwing-neu")); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestXwingSchluesselAblegenPrueftDieGroesse(t *testing.T) {
+	faelle := []struct {
+		name     string
+		chiffrat []byte
+		code     connect.Code // 0 = angenommen
+	}{
+		{"nimmt genau 4 KiB an", bytes.Repeat([]byte{1}, vierKiB), 0},
+		{"lehnt 4 KiB und ein Byte ab", bytes.Repeat([]byte{1}, vierKiB+1), connect.CodeInvalidArgument},
+		{"lehnt leeres Chiffrat ab", nil, connect.CodeInvalidArgument},
+	}
+	for _, fall := range faelle {
+		t.Run(fall.name, func(t *testing.T) {
+			ts := neuerTestServer(t)
+			kevin := ts.anmelden(t, "google-kevin", testhilfe.NeuesGeraet(t)).Sitzung.Token
+			erwarteCodeOderOK(t, ts.xwingAblegen(kevin, fall.chiffrat), fall.code)
+			_, err := ts.xwingHolen(kevin)
+			if fall.code == 0 {
+				erwarteCodeOderOK(t, err, 0)
+			} else {
+				// Abgelehnt heißt: nichts abgelegt.
+				erwarteCode(t, err, connect.CodeNotFound)
+			}
+		})
+	}
+}
+
+func TestXwingSchluesselVerlangtGueltigeSitzung(t *testing.T) {
+	ts := neuerTestServer(t)
+	handy, laptop := testhilfe.NeuesGeraet(t), testhilfe.NeuesGeraet(t)
+	handySitzung := ts.anmelden(t, "google-kevin", handy).Sitzung.Token
+	laptopSitzung := ts.anmelden(t, "google-kevin", laptop).Sitzung.Token
+	ts.geraetFreischaltenOK(t, handySitzung, laptop.ID())
+	if _, err := ts.geraete.GeraetSperren(context.Background(), mitSitzung(&v1.GeraetSperrenRequest{GeraetId: handy.ID()}, laptopSitzung)); err != nil {
+		t.Fatal(err)
+	}
+	for _, fall := range []struct{ name, token string }{
+		{"ohne Sitzung", ""},
+		{"mit erfundener Sitzung", "erfunden"},
+		{"mit Sitzung eines gesperrten Geräts", handySitzung},
+	} {
+		t.Run("Ablegen lehnt ab "+fall.name, func(t *testing.T) {
+			erwarteCode(t, ts.xwingAblegen(fall.token, []byte("xwing")), connect.CodeUnauthenticated)
+		})
+		t.Run("Holen lehnt ab "+fall.name, func(t *testing.T) {
+			_, err := ts.xwingHolen(fall.token)
+			erwarteCode(t, err, connect.CodeUnauthenticated)
+		})
+	}
+	// Abgelehnte Aufrufe haben nichts abgelegt.
+	_, err := ts.xwingHolen(laptopSitzung)
+	erwarteCode(t, err, connect.CodeNotFound)
+}

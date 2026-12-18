@@ -17,6 +17,11 @@ import (
 // 1 KiB (Personen- und Tresor-Keyset); der Rest ist Luft für Schlüsselwechsel.
 const MaxBackup = 16 << 10 // 16 KiB
 
+// MaxXwingSchluessel ist die größte erlaubte Größe des verschlüsselten
+// X-Wing-Schlüssels. Das private Keyset hat etwa 1,3 KiB (Tink legt den
+// öffentlichen Schlüssel mit 1.216 Bytes mit ab), die Verschlüsselung 40 Bytes.
+const MaxXwingSchluessel = 4 << 10 // 4 KiB
+
 var _ avlreminderv1connect.SchluesselDienstHandler = (*schluesselDienst)(nil)
 
 // BackupSpeichern legt das Backup des eigenen Kontos ab.
@@ -101,4 +106,52 @@ func (d *schluesselDienst) BackupLoeschen(ctx context.Context, _ *connect.Reques
 	}
 	slog.InfoContext(ctx, "Backup gelöscht", "geraet", id.GeraetID)
 	return connect.NewResponse(&v1.BackupLoeschenResponse{}), nil
+}
+
+// XwingSchluesselAblegen legt den verschlüsselten X-Wing-Schlüssel des eigenen
+// Kontos ab (B3-9, Weg A in docs/b3-entwurf.md).
+//
+// KRITISCH:
+//   - Nur ein freigeschaltetes Gerät (richtlinie.go): Wer nur den Google-Login
+//     hat, legte sonst einen eigenen Schlüssel ab, bevor das erste Gerät es tut.
+//     Lesen könnten die anderen Geräte ihn zwar nicht (falscher
+//     Tresorschlüssel), aber der Platz wäre belegt.
+//   - Nur einmal je Konto (Speicher): Gibt es schon einen, kommt
+//     already_exists, und das Gerät übernimmt den vorhandenen.
+func (d *schluesselDienst) XwingSchluesselAblegen(ctx context.Context, req *connect.Request[v1.XwingSchluesselAblegenRequest]) (*connect.Response[v1.XwingSchluesselAblegenResponse], error) {
+	id, err := identitaet(ctx)
+	if err != nil {
+		return nil, err
+	}
+	chiffrat := req.Msg.GetChiffrat()
+	if len(chiffrat) == 0 || len(chiffrat) > MaxXwingSchluessel {
+		return nil, errUngueltig("chiffrat leer oder zu groß")
+	}
+	err = d.speicher.XwingSchluesselAblegen(ctx, id.KontoID, chiffrat)
+	if errors.Is(err, speicher.ErrVergeben) {
+		return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("X-Wing-Schlüssel ist schon abgelegt – holen und übernehmen"))
+	}
+	if err != nil {
+		return nil, speicherFehler(ctx, err)
+	}
+	// Nur die Größe ins Log, nie das Chiffrat.
+	slog.InfoContext(ctx, "X-Wing-Schlüssel abgelegt", "geraet", id.GeraetID, "bytes", len(chiffrat))
+	return connect.NewResponse(&v1.XwingSchluesselAblegenResponse{}), nil
+}
+
+// XwingSchluesselHolen liefert den verschlüsselten X-Wing-Schlüssel des
+// eigenen Kontos (nur freigeschaltete Geräte, richtlinie.go).
+func (d *schluesselDienst) XwingSchluesselHolen(ctx context.Context, _ *connect.Request[v1.XwingSchluesselHolenRequest]) (*connect.Response[v1.XwingSchluesselHolenResponse], error) {
+	id, err := identitaet(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c, err := d.speicher.XwingSchluesselHolen(ctx, id.KontoID)
+	if errors.Is(err, speicher.ErrNichtGefunden) {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("noch kein X-Wing-Schlüssel"))
+	}
+	if err != nil {
+		return nil, speicherFehler(ctx, err)
+	}
+	return connect.NewResponse(&v1.XwingSchluesselHolenResponse{Chiffrat: c}), nil
 }

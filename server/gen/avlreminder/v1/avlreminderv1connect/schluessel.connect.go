@@ -42,6 +42,12 @@ const (
 	// SchluesselDienstBackupLoeschenProcedure is the fully-qualified name of the SchluesselDienst's
 	// BackupLoeschen RPC.
 	SchluesselDienstBackupLoeschenProcedure = "/avlreminder.v1.SchluesselDienst/BackupLoeschen"
+	// SchluesselDienstXwingSchluesselAblegenProcedure is the fully-qualified name of the
+	// SchluesselDienst's XwingSchluesselAblegen RPC.
+	SchluesselDienstXwingSchluesselAblegenProcedure = "/avlreminder.v1.SchluesselDienst/XwingSchluesselAblegen"
+	// SchluesselDienstXwingSchluesselHolenProcedure is the fully-qualified name of the
+	// SchluesselDienst's XwingSchluesselHolen RPC.
+	SchluesselDienstXwingSchluesselHolenProcedure = "/avlreminder.v1.SchluesselDienst/XwingSchluesselHolen"
 )
 
 // SchluesselDienstClient is a client for the avlreminder.v1.SchluesselDienst service.
@@ -51,14 +57,27 @@ type SchluesselDienstClient interface {
 	// nie unbemerkt ein neueres Backup.
 	BackupSpeichern(context.Context, *connect.Request[v1.BackupSpeichernRequest]) (*connect.Response[v1.BackupSpeichernResponse], error)
 	BackupHolen(context.Context, *connect.Request[v1.BackupHolenRequest]) (*connect.Response[v1.BackupHolenResponse], error)
-	// Löscht das Backup des eigenen Kontos samt Freischaltschlüssel (Neuanfang
-	// mit neuen Schlüsseln, DSGVO Art. 17). Gibt es keins, ist das kein Fehler.
+	// Löscht das Backup des eigenen Kontos samt Freischaltschlüssel und den
+	// abgelegten X-Wing-Schlüssel (Neuanfang mit neuen Schlüsseln, DSGVO Art. 17).
+	// Gibt es keins, ist das kein Fehler.
 	//
 	// Grenze: Danach beginnt die Version wieder bei 1. Ein Gerät, das sich noch
 	// Version 1 von vorher gemerkt hat, könnte ein neues Backup überschreiben. Clients
 	// speichern deshalb nur mit erwartete_version 0 (neu anlegen); wer höhere
 	// Versionen nutzen will, braucht vorher einen Grabstein auf dem Server.
 	BackupLoeschen(context.Context, *connect.Request[v1.BackupLoeschenRequest]) (*connect.Response[v1.BackupLoeschenResponse], error)
+	// Legt den privaten X-Wing-Schlüssel des Kontos ab (B3-9, Weg A in
+	// docs/b3-entwurf.md), verschlüsselt mit dem Tresorschlüssel. Das
+	// Schlüssel-Backup kann ihn nicht aufnehmen: Ändern ließe es sich nur mit dem
+	// Wiederherstellungsschlüssel, den kein Gerät behält. Den Tresorschlüssel hat
+	// dagegen jedes eigene Gerät.
+	//
+	// Nur einmal je Konto: Gibt es schon einen, kommt already_exists, und das
+	// Gerät übernimmt den vorhandenen. So nutzen alle Geräte denselben, auch
+	// wenn zwei gleichzeitig das Teilen einschalten. Weg kommt er nur mit
+	// BackupLoeschen oder dem Löschen des Kontos.
+	XwingSchluesselAblegen(context.Context, *connect.Request[v1.XwingSchluesselAblegenRequest]) (*connect.Response[v1.XwingSchluesselAblegenResponse], error)
+	XwingSchluesselHolen(context.Context, *connect.Request[v1.XwingSchluesselHolenRequest]) (*connect.Response[v1.XwingSchluesselHolenResponse], error)
 }
 
 // NewSchluesselDienstClient constructs a client for the avlreminder.v1.SchluesselDienst service. By
@@ -90,14 +109,28 @@ func NewSchluesselDienstClient(httpClient connect.HTTPClient, baseURL string, op
 			connect.WithSchema(schluesselDienstMethods.ByName("BackupLoeschen")),
 			connect.WithClientOptions(opts...),
 		),
+		xwingSchluesselAblegen: connect.NewClient[v1.XwingSchluesselAblegenRequest, v1.XwingSchluesselAblegenResponse](
+			httpClient,
+			baseURL+SchluesselDienstXwingSchluesselAblegenProcedure,
+			connect.WithSchema(schluesselDienstMethods.ByName("XwingSchluesselAblegen")),
+			connect.WithClientOptions(opts...),
+		),
+		xwingSchluesselHolen: connect.NewClient[v1.XwingSchluesselHolenRequest, v1.XwingSchluesselHolenResponse](
+			httpClient,
+			baseURL+SchluesselDienstXwingSchluesselHolenProcedure,
+			connect.WithSchema(schluesselDienstMethods.ByName("XwingSchluesselHolen")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // schluesselDienstClient implements SchluesselDienstClient.
 type schluesselDienstClient struct {
-	backupSpeichern *connect.Client[v1.BackupSpeichernRequest, v1.BackupSpeichernResponse]
-	backupHolen     *connect.Client[v1.BackupHolenRequest, v1.BackupHolenResponse]
-	backupLoeschen  *connect.Client[v1.BackupLoeschenRequest, v1.BackupLoeschenResponse]
+	backupSpeichern        *connect.Client[v1.BackupSpeichernRequest, v1.BackupSpeichernResponse]
+	backupHolen            *connect.Client[v1.BackupHolenRequest, v1.BackupHolenResponse]
+	backupLoeschen         *connect.Client[v1.BackupLoeschenRequest, v1.BackupLoeschenResponse]
+	xwingSchluesselAblegen *connect.Client[v1.XwingSchluesselAblegenRequest, v1.XwingSchluesselAblegenResponse]
+	xwingSchluesselHolen   *connect.Client[v1.XwingSchluesselHolenRequest, v1.XwingSchluesselHolenResponse]
 }
 
 // BackupSpeichern calls avlreminder.v1.SchluesselDienst.BackupSpeichern.
@@ -115,6 +148,16 @@ func (c *schluesselDienstClient) BackupLoeschen(ctx context.Context, req *connec
 	return c.backupLoeschen.CallUnary(ctx, req)
 }
 
+// XwingSchluesselAblegen calls avlreminder.v1.SchluesselDienst.XwingSchluesselAblegen.
+func (c *schluesselDienstClient) XwingSchluesselAblegen(ctx context.Context, req *connect.Request[v1.XwingSchluesselAblegenRequest]) (*connect.Response[v1.XwingSchluesselAblegenResponse], error) {
+	return c.xwingSchluesselAblegen.CallUnary(ctx, req)
+}
+
+// XwingSchluesselHolen calls avlreminder.v1.SchluesselDienst.XwingSchluesselHolen.
+func (c *schluesselDienstClient) XwingSchluesselHolen(ctx context.Context, req *connect.Request[v1.XwingSchluesselHolenRequest]) (*connect.Response[v1.XwingSchluesselHolenResponse], error) {
+	return c.xwingSchluesselHolen.CallUnary(ctx, req)
+}
+
 // SchluesselDienstHandler is an implementation of the avlreminder.v1.SchluesselDienst service.
 type SchluesselDienstHandler interface {
 	// Speichert das Backup, aber nur, wenn die gespeicherte Version gleich
@@ -122,14 +165,27 @@ type SchluesselDienstHandler interface {
 	// nie unbemerkt ein neueres Backup.
 	BackupSpeichern(context.Context, *connect.Request[v1.BackupSpeichernRequest]) (*connect.Response[v1.BackupSpeichernResponse], error)
 	BackupHolen(context.Context, *connect.Request[v1.BackupHolenRequest]) (*connect.Response[v1.BackupHolenResponse], error)
-	// Löscht das Backup des eigenen Kontos samt Freischaltschlüssel (Neuanfang
-	// mit neuen Schlüsseln, DSGVO Art. 17). Gibt es keins, ist das kein Fehler.
+	// Löscht das Backup des eigenen Kontos samt Freischaltschlüssel und den
+	// abgelegten X-Wing-Schlüssel (Neuanfang mit neuen Schlüsseln, DSGVO Art. 17).
+	// Gibt es keins, ist das kein Fehler.
 	//
 	// Grenze: Danach beginnt die Version wieder bei 1. Ein Gerät, das sich noch
 	// Version 1 von vorher gemerkt hat, könnte ein neues Backup überschreiben. Clients
 	// speichern deshalb nur mit erwartete_version 0 (neu anlegen); wer höhere
 	// Versionen nutzen will, braucht vorher einen Grabstein auf dem Server.
 	BackupLoeschen(context.Context, *connect.Request[v1.BackupLoeschenRequest]) (*connect.Response[v1.BackupLoeschenResponse], error)
+	// Legt den privaten X-Wing-Schlüssel des Kontos ab (B3-9, Weg A in
+	// docs/b3-entwurf.md), verschlüsselt mit dem Tresorschlüssel. Das
+	// Schlüssel-Backup kann ihn nicht aufnehmen: Ändern ließe es sich nur mit dem
+	// Wiederherstellungsschlüssel, den kein Gerät behält. Den Tresorschlüssel hat
+	// dagegen jedes eigene Gerät.
+	//
+	// Nur einmal je Konto: Gibt es schon einen, kommt already_exists, und das
+	// Gerät übernimmt den vorhandenen. So nutzen alle Geräte denselben, auch
+	// wenn zwei gleichzeitig das Teilen einschalten. Weg kommt er nur mit
+	// BackupLoeschen oder dem Löschen des Kontos.
+	XwingSchluesselAblegen(context.Context, *connect.Request[v1.XwingSchluesselAblegenRequest]) (*connect.Response[v1.XwingSchluesselAblegenResponse], error)
+	XwingSchluesselHolen(context.Context, *connect.Request[v1.XwingSchluesselHolenRequest]) (*connect.Response[v1.XwingSchluesselHolenResponse], error)
 }
 
 // NewSchluesselDienstHandler builds an HTTP handler from the service implementation. It returns the
@@ -157,6 +213,18 @@ func NewSchluesselDienstHandler(svc SchluesselDienstHandler, opts ...connect.Han
 		connect.WithSchema(schluesselDienstMethods.ByName("BackupLoeschen")),
 		connect.WithHandlerOptions(opts...),
 	)
+	schluesselDienstXwingSchluesselAblegenHandler := connect.NewUnaryHandler(
+		SchluesselDienstXwingSchluesselAblegenProcedure,
+		svc.XwingSchluesselAblegen,
+		connect.WithSchema(schluesselDienstMethods.ByName("XwingSchluesselAblegen")),
+		connect.WithHandlerOptions(opts...),
+	)
+	schluesselDienstXwingSchluesselHolenHandler := connect.NewUnaryHandler(
+		SchluesselDienstXwingSchluesselHolenProcedure,
+		svc.XwingSchluesselHolen,
+		connect.WithSchema(schluesselDienstMethods.ByName("XwingSchluesselHolen")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/avlreminder.v1.SchluesselDienst/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SchluesselDienstBackupSpeichernProcedure:
@@ -165,6 +233,10 @@ func NewSchluesselDienstHandler(svc SchluesselDienstHandler, opts ...connect.Han
 			schluesselDienstBackupHolenHandler.ServeHTTP(w, r)
 		case SchluesselDienstBackupLoeschenProcedure:
 			schluesselDienstBackupLoeschenHandler.ServeHTTP(w, r)
+		case SchluesselDienstXwingSchluesselAblegenProcedure:
+			schluesselDienstXwingSchluesselAblegenHandler.ServeHTTP(w, r)
+		case SchluesselDienstXwingSchluesselHolenProcedure:
+			schluesselDienstXwingSchluesselHolenHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -184,4 +256,12 @@ func (UnimplementedSchluesselDienstHandler) BackupHolen(context.Context, *connec
 
 func (UnimplementedSchluesselDienstHandler) BackupLoeschen(context.Context, *connect.Request[v1.BackupLoeschenRequest]) (*connect.Response[v1.BackupLoeschenResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("avlreminder.v1.SchluesselDienst.BackupLoeschen is not implemented"))
+}
+
+func (UnimplementedSchluesselDienstHandler) XwingSchluesselAblegen(context.Context, *connect.Request[v1.XwingSchluesselAblegenRequest]) (*connect.Response[v1.XwingSchluesselAblegenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("avlreminder.v1.SchluesselDienst.XwingSchluesselAblegen is not implemented"))
+}
+
+func (UnimplementedSchluesselDienstHandler) XwingSchluesselHolen(context.Context, *connect.Request[v1.XwingSchluesselHolenRequest]) (*connect.Response[v1.XwingSchluesselHolenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("avlreminder.v1.SchluesselDienst.XwingSchluesselHolen is not implemented"))
 }

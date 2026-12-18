@@ -236,7 +236,9 @@ gleich danach neu sichern. Checkliste:
    `eintraege` unter `geraete_log/{konto}`; die Dokumente `geraete_log/{konto}` selbst
    gibt es nicht, also über die Untersammlung löschen, z. B. `gcloud firestore
    bulk-delete --collection-ids=buendel,eintraege`), seit B3a. Seit B3b die Freigaben
-   mit ihren Untersammlungen (`--collection-ids=freigaben,umschlaege,log`). Später die
+   mit ihren Untersammlungen (`--collection-ids=freigaben,umschlaege,log`), seit B3b-2
+   `xwing_schluessel` (mit dem alten Tresorschlüssel verschlüsselt, also ohnehin
+   unbrauchbar; bliebe er liegen, wäre der Platz belegt). Später die
    geteilten Daten (B3c trägt seine Sammlungen hier ein), und das
    Zweitkonto aus dem Eigenbetrieb samt Kennung in der Liste (ID7; seit 2026-12-18,
    Kommentar „Zweitkonto“ in `werte.auto.tfvars`, Test-Client-Geräte `zweit` und `zweit-2`). Die Kontakte

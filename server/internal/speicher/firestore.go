@@ -583,8 +583,12 @@ func (f *Firestore) BackupHolen(ctx context.Context, kontoID string) (Backup, er
 }
 
 // BackupLoeschen erfüllt Speicher.BackupLoeschen. Firestore meldet beim Löschen
-// eines fehlenden Dokuments keinen Fehler.
+// eines fehlenden Dokuments keinen Fehler. Der X-Wing-Schlüssel zuerst (siehe
+// dort).
 func (f *Firestore) BackupLoeschen(ctx context.Context, kontoID string) error {
+	if _, err := f.c.Collection(sammlungXwing).Doc(kontoID).Delete(ctx); err != nil {
+		return fmt.Errorf("X-Wing-Schlüssel löschen: %w", err)
+	}
 	if _, err := f.c.Collection(sammlungBackups).Doc(kontoID).Delete(ctx); err != nil {
 		return fmt.Errorf("Backup löschen: %w", err)
 	}

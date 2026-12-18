@@ -18,7 +18,13 @@ const (
 	// Abfrage nach Nummer innerhalb der Untersammlung braucht keinen eigenen Index.
 	sammlungGeraeteLog = "geraete_log"
 	untersammlungLog   = "eintraege"
+	// Verschlüsselter X-Wing-Schlüssel (B3b-2); Dokument-ID: Konto-ID.
+	sammlungXwing = "xwing_schluessel"
 )
+
+type xwingDok struct {
+	Chiffrat []byte `firestore:"chiffrat"`
+}
 
 type buendelDok struct {
 	Inhalt   []byte `firestore:"inhalt"`
@@ -157,4 +163,33 @@ func (f *Firestore) personenLoeschen(ctx context.Context, kontoID string) error 
 		return fmt.Errorf("Bündel: %w", err)
 	}
 	return nil
+}
+
+// XwingSchluesselAblegen erfüllt Speicher.XwingSchluesselAblegen. Create
+// schlägt in Firestore selbst fehl, wenn es das Dokument schon gibt; zwei
+// gleichzeitige Aufrufe schaffen es also nie beide.
+func (f *Firestore) XwingSchluesselAblegen(ctx context.Context, kontoID string, chiffrat []byte) error {
+	_, err := f.c.Collection(sammlungXwing).Doc(kontoID).Create(ctx, xwingDok{Chiffrat: chiffrat})
+	if status.Code(err) == codes.AlreadyExists {
+		return ErrVergeben
+	}
+	if err != nil {
+		return fmt.Errorf("X-Wing-Schlüssel ablegen: %w", err)
+	}
+	return nil
+}
+
+func (f *Firestore) XwingSchluesselHolen(ctx context.Context, kontoID string) ([]byte, error) {
+	snap, err := f.c.Collection(sammlungXwing).Doc(kontoID).Get(ctx)
+	if nichtGefunden(err) {
+		return nil, ErrNichtGefunden
+	}
+	if err != nil {
+		return nil, fmt.Errorf("X-Wing-Schlüssel holen: %w", err)
+	}
+	var xd xwingDok
+	if err := snap.DataTo(&xd); err != nil {
+		return nil, fmt.Errorf("X-Wing-Schlüssel holen: %w", err)
+	}
+	return xd.Chiffrat, nil
 }

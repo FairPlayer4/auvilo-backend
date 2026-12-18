@@ -67,6 +67,19 @@ type Personen interface {
 	// GeraeteLogHolen liefert höchstens max Einträge ab Nummer ab,
 	// aufsteigend. Ein leeres Log ist kein Fehler.
 	GeraeteLogHolen(ctx context.Context, kontoID string, ab int64, max int) ([]LogEintrag, error)
+
+	// XwingSchluesselAblegen legt den privaten X-Wing-Schlüssel des Kontos ab,
+	// mit dem Tresorschlüssel verschlüsselt (B3-9, Weg A in docs/b3-entwurf.md).
+	//
+	// KRITISCH: Nur einmal je Konto, geprüft beim Schreiben selbst (kein
+	// Lesen davor); gibt es schon einen, ErrVergeben, und nichts ändert sich.
+	// So überschreibt kein Gerät den Schlüssel, den die anderen schon nutzen,
+	// auch nicht, wenn zwei gleichzeitig ablegen. Weg kommt er nur mit
+	// BackupLoeschen und KontoEntfernen.
+	XwingSchluesselAblegen(ctx context.Context, kontoID string, chiffrat []byte) error
+
+	// XwingSchluesselHolen liefert das Chiffrat oder ErrNichtGefunden.
+	XwingSchluesselHolen(ctx context.Context, kontoID string) ([]byte, error)
 }
 
 // darfBuendelSpeichern entscheidet BuendelSpeichern (aktuell = gespeicherte

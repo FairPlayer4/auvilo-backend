@@ -22,6 +22,7 @@ type Arbeitsspeicher struct {
 	buendel    map[string]Buendel      // Konto-ID → Bündel (B3a)
 	geraeteLog map[string][]LogEintrag // Konto-ID → Log, Eintrag n an Stelle n-1
 	freigaben  map[string]*aFreigabe   // Freigabe-ID → Freigabe (B3b)
+	xwing      map[string][]byte       // Konto-ID → Chiffrat des X-Wing-Schlüssels (B3b-2)
 }
 
 // NeuerArbeitsspeicher legt einen leeren Speicher an.
@@ -37,6 +38,7 @@ func NeuerArbeitsspeicher() *Arbeitsspeicher {
 		buendel:    map[string]Buendel{},
 		geraeteLog: map[string][]LogEintrag{},
 		freigaben:  map[string]*aFreigabe{},
+		xwing:      map[string][]byte{},
 	}
 }
 
@@ -245,6 +247,7 @@ func (a *Arbeitsspeicher) BackupHolen(_ context.Context, kontoID string) (Backup
 func (a *Arbeitsspeicher) BackupLoeschen(_ context.Context, kontoID string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	delete(a.xwing, kontoID)
 	delete(a.backups, kontoID)
 	return nil
 }
@@ -383,6 +386,7 @@ func (a *Arbeitsspeicher) KontoEntfernen(_ context.Context, kontoID string, jetz
 		}
 	}
 	a.loescheSitzungenVon(kontoID)
+	delete(a.xwing, kontoID)
 	delete(a.backups, kontoID)
 	delete(a.buendel, kontoID)
 	delete(a.geraeteLog, kontoID)

@@ -18,12 +18,17 @@ option java_package = "com.avlreminder.schnittstelle.v1";
 //                       BackupLoeschen, BackupSpeichern mit erwartete_version > 0,
 //                       und das erste BackupSpeichern, wenn das Konto ein
 //                       freigeschaltetes, ungesperrtes Gerät hat.
+//                       Beide Aufrufe für den X-Wing-Schlüssel immer.
 //   invalid_argument    BackupSpeichern: chiffrat leer oder größer als 16 KiB,
 //                       freischaltschluessel nicht genau 32 Bytes, oder
-//                       erwartete_version negativ.
+//                       erwartete_version negativ. XwingSchluesselAblegen:
+//                       chiffrat leer oder größer als 4 KiB.
 //   failed_precondition BackupSpeichern: erwartete_version passt nicht – ein
 //                       anderes Gerät war schneller. Neu holen, nicht überschreiben.
+//   already_exists      XwingSchluesselAblegen: Das Konto hat schon einen. Ihn
+//                       holen und übernehmen.
 //   not_found           BackupHolen: Für das Konto gibt es noch kein Backup.
+//                       XwingSchluesselHolen: noch keiner abgelegt.
 //   resource_exhausted  Anfrage größer als 64 KiB.
 //   unavailable         vorübergehend; später wiederholen.
 //   internal            Fehler im Server.
@@ -35,14 +40,29 @@ service SchluesselDienst {
 
   rpc BackupHolen(BackupHolenRequest) returns (BackupHolenResponse);
 
-  // Löscht das Backup des eigenen Kontos samt Freischaltschlüssel (Neuanfang
-  // mit neuen Schlüsseln, DSGVO Art. 17). Gibt es keins, ist das kein Fehler.
+  // Löscht das Backup des eigenen Kontos samt Freischaltschlüssel und den
+  // abgelegten X-Wing-Schlüssel (Neuanfang mit neuen Schlüsseln, DSGVO Art. 17).
+  // Gibt es keins, ist das kein Fehler.
   //
   // Grenze: Danach beginnt die Version wieder bei 1. Ein Gerät, das sich noch
   // Version 1 von vorher gemerkt hat, könnte ein neues Backup überschreiben. Clients
   // speichern deshalb nur mit erwartete_version 0 (neu anlegen); wer höhere
   // Versionen nutzen will, braucht vorher einen Grabstein auf dem Server.
   rpc BackupLoeschen(BackupLoeschenRequest) returns (BackupLoeschenResponse);
+
+  // Legt den privaten X-Wing-Schlüssel des Kontos ab (B3-9, Weg A in
+  // docs/b3-entwurf.md), verschlüsselt mit dem Tresorschlüssel. Das
+  // Schlüssel-Backup kann ihn nicht aufnehmen: Ändern ließe es sich nur mit dem
+  // Wiederherstellungsschlüssel, den kein Gerät behält. Den Tresorschlüssel hat
+  // dagegen jedes eigene Gerät.
+  //
+  // Nur einmal je Konto: Gibt es schon einen, kommt already_exists, und das
+  // Gerät übernimmt den vorhandenen. So nutzen alle Geräte denselben, auch
+  // wenn zwei gleichzeitig das Teilen einschalten. Weg kommt er nur mit
+  // BackupLoeschen oder dem Löschen des Kontos.
+  rpc XwingSchluesselAblegen(XwingSchluesselAblegenRequest) returns (XwingSchluesselAblegenResponse);
+
+  rpc XwingSchluesselHolen(XwingSchluesselHolenRequest) returns (XwingSchluesselHolenResponse);
 }
 
 message BackupSpeichernRequest {
@@ -75,3 +95,18 @@ message BackupHolenResponse {
 message BackupLoeschenRequest {}
 
 message BackupLoeschenResponse {}
+
+message XwingSchluesselAblegenRequest {
+  // Privates X-Wing-Keyset (Tink, Binärformat), verschlüsselt mit dem
+  // Tresorschlüssel (XChaCha20-Poly1305) im Kotlin-Modul "protokoll". Höchstens
+  // 4 KiB.
+  bytes chiffrat = 1;
+}
+
+message XwingSchluesselAblegenResponse {}
+
+message XwingSchluesselHolenRequest {}
+
+message XwingSchluesselHolenResponse {
+  bytes chiffrat = 1;
+}

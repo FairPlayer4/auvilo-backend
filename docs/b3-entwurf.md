@@ -256,9 +256,8 @@ Abweichungen und Ergänzungen:
 - **X-Wing als Schnittstelle `XwingVerfahren`:** `protokoll` verpackt und prüft,
   das Verfahren selbst liefert die App (B3b-2). Die JVM-Tests nehmen dafür HPKE mit
   P-256 (`ErsatzXwing`), damit eine vertauschte Stufe auffällt.
-- **X-Wing-Feld im Schlüssel-Backup schon in B3b-1** (`person_entpacken_xwing`,
-  Frage 5 (e)): Der Test-Client schreibt es unverändert zurück; erzeugen und lesen
-  kommt mit B3b-2.
+- ~~X-Wing-Feld im Schlüssel-Backup schon in B3b-1~~ (`person_entpacken_xwing`):
+  in B3b-2 wieder entfernt, siehe „Weg A“ unten.
 - **Wer einen Umschlag öffnet, prüft ihn am Log:** Er gilt nur, wenn sich damit die
   erste Operation öffnen lässt, der Absender laut Log Mitglied ist und eine
   klassische Stufe in einer X-Wing-Freigabe vollständig herabgestuft ist.
@@ -276,9 +275,26 @@ Aufgeteilt in zwei Teile, damit das Backend für sich fertig, geprüft und deplo
 - **B3b-1 (dieses Repo):** `FreigabeDienst` im Server, Umschlag mit Bindung und
   Signatur, Operationen, Verwaltung mit Stufe und Herabstufung in `protokoll`,
   Befehle im Test-Client (nur klassisch), Konto löschen für Freigaben.
-- **B3b-2 (App-Repo):** X-Wing-Verfahren über Tink ab Android 17 mit
-  Laufzeitprüfung, X-Wing-Schlüssel erzeugen und ins Schlüssel-Backup (Frage 5 (d)),
+- **B3b-2 (App-Repo, mit kleinem Backend-Teil):** X-Wing-Verfahren über Tink ab
+  Android 17 mit Laufzeitprüfung, X-Wing-Schlüssel erzeugen und ablegen (Weg A),
   Emulator-Job API 37/34, Testvektoren aus Go (`crypto/hpke`).
+
+**Weg A: Ablage des X-Wing-Schlüssels** (entschieden 2026-12-18, löst Frage 5 (d)
+„ins Schlüssel-Backup“ ab). Das Schlüssel-Backup kann kein Gerät ändern (es
+braucht den Wiederherstellungsschlüssel), und die übrigen eigenen Geräte kämen nicht
+an einen neuen Schlüssel darin. Darum:
+- `SchluesselDienst.XwingSchluesselAblegen` / `XwingSchluesselHolen`: ein Platz je
+  Konto, nur einmal beschreibbar (`already_exists`), nur für freigeschaltete Geräte,
+  höchstens 4 KiB. Der Server sieht nur das Chiffrat.
+- Inhalt: das private X-Wing-Keyset (Tink, Binärformat), verschlüsselt mit dem
+  Tresorschlüssel; zugehörige Daten `avlreminder/xwingschluessel/v1\n` + Konto-ID.
+- Ablauf in `protokoll` (`XwingSchluessel.besorgen`): holen; gibt es keinen,
+  erzeugen (Plattform) und ablegen; war ein anderes Gerät schneller, dessen
+  Schlüssel holen. Erst danach kommt der öffentliche Teil ins eigene Bündel, und
+  nur, wenn laut Geräte-Log alle Geräte X-Wing können (E-B3-2, `kann_xwing`).
+- `BackupLoeschen` („Cloud-Daten löschen“) und Konto löschen entfernen den Platz
+  mit; nach einem Neuanfang mit neuem Tresorschlüssel wäre der alte nicht mehr
+  lesbar und blockierte den Platz.
 
 Festgelegt, wo der Entwurf offen war:
 - **Operationen schon in B3b:** Stufe, Herabstufen und Zustimmen sind Operationen

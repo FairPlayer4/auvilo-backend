@@ -247,4 +247,104 @@ func pruefePersonenVertrag(t *testing.T, neu func(t *testing.T) Speicher) {
 		buendelPruefen(t, s, b.KontoID, 1)
 		logPruefen(t, s, b.KontoID, 1, 2)
 	})
+
+	xwingPruefen := func(t *testing.T, s Speicher, kontoID, erwartet string) {
+		t.Helper()
+		c, err := s.XwingSchluesselHolen(ctx, kontoID)
+		muss(t, err)
+		if string(c) != erwartet {
+			t.Errorf("X-Wing-Schlüssel von %s = %q, erwartet %q", kontoID, c, erwartet)
+		}
+	}
+	xwingFehlt := func(t *testing.T, s Speicher, kontoID string) {
+		t.Helper()
+		if _, err := s.XwingSchluesselHolen(ctx, kontoID); !errors.Is(err, ErrNichtGefunden) {
+			t.Errorf("X-Wing-Schlüssel von %s: Fehler = %v, erwartet ErrNichtGefunden", kontoID, err)
+		}
+	}
+
+	t.Run("X-Wing-Schlüssel: ablegen und holen, Konten getrennt", func(t *testing.T) {
+		s := neu(t)
+		xwingFehlt(t, s, "konto-a")
+		muss(t, s.XwingSchluesselAblegen(ctx, "konto-a", []byte("xwing-a")))
+		muss(t, s.XwingSchluesselAblegen(ctx, "konto-b", []byte("xwing-b")))
+		xwingPruefen(t, s, "konto-a", "xwing-a")
+		xwingPruefen(t, s, "konto-b", "xwing-b")
+	})
+
+	// KRITISCH: Der Platz ist nur einmal beschreibbar; ein zweites Ablegen
+	// ändert nichts, auch mit denselben Bytes nicht.
+	for _, fall := range []struct{ name, zweiter string }{
+		{"anderen Schlüssel", "xwing-anders"},
+		{"denselben Schlüssel", "xwing-a"},
+	} {
+		t.Run("X-Wing-Schlüssel: zweites Ablegen mit "+fall.name+" scheitert und behält den ersten", func(t *testing.T) {
+			s := neu(t)
+			muss(t, s.XwingSchluesselAblegen(ctx, "konto-a", []byte("xwing-a")))
+			if err := s.XwingSchluesselAblegen(ctx, "konto-a", []byte(fall.zweiter)); !errors.Is(err, ErrVergeben) {
+				t.Errorf("Fehler = %v, erwartet ErrVergeben", err)
+			}
+			xwingPruefen(t, s, "konto-a", "xwing-a")
+		})
+	}
+
+	// KRITISCH: Legen mehrere Geräte gleichzeitig ab, gelingt es genau einem,
+	// und alle holen danach dessen Schlüssel.
+	t.Run("X-Wing-Schlüssel: gleichzeitig ablegen, genau einer gewinnt", func(t *testing.T) {
+		s := neu(t)
+		const geraete = 4
+		var wg sync.WaitGroup
+		fehler := make([]error, geraete)
+		for i := range geraete {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				fehler[i] = s.XwingSchluesselAblegen(ctx, "konto-a", fmt.Appendf(nil, "geraet-%d", i))
+			}()
+		}
+		wg.Wait()
+		gewinner := -1
+		for i, err := range fehler {
+			switch {
+			case err == nil && gewinner >= 0:
+				t.Fatalf("Gerät %d und %d haben beide abgelegt", gewinner, i)
+			case err == nil:
+				gewinner = i
+			case !errors.Is(err, ErrVergeben):
+				t.Errorf("Gerät %d: Fehler = %v, erwartet ErrVergeben", i, err)
+			}
+		}
+		if gewinner < 0 {
+			t.Fatal("niemand hat abgelegt")
+		}
+		xwingPruefen(t, s, "konto-a", fmt.Sprintf("geraet-%d", gewinner))
+	})
+
+	// KRITISCH: BackupLoeschen (Neuanfang) nimmt den X-Wing-Schlüssel mit,
+	// danach lässt sich ein neuer ablegen. Andere Konten bleiben.
+	t.Run("X-Wing-Schlüssel: Backup löschen entfernt ihn, danach geht ein neuer", func(t *testing.T) {
+		s := neu(t)
+		muss(t, s.XwingSchluesselAblegen(ctx, "konto-a", []byte("xwing-a")))
+		muss(t, s.XwingSchluesselAblegen(ctx, "konto-b", []byte("xwing-b")))
+		muss(t, s.BackupLoeschen(ctx, "konto-a"))
+		xwingFehlt(t, s, "konto-a")
+		xwingPruefen(t, s, "konto-b", "xwing-b")
+		muss(t, s.XwingSchluesselAblegen(ctx, "konto-a", []byte("xwing-neu")))
+		xwingPruefen(t, s, "konto-a", "xwing-neu")
+	})
+
+	t.Run("X-Wing-Schlüssel: Konto entfernen löscht ihn, nur für dieses Konto", func(t *testing.T) {
+		s := neu(t)
+		a, err := s.Anmelden(ctx, "kennung-a", geraet("geraet-a", 0), sitzung("hash-a"))
+		muss(t, err)
+		b, err := s.Anmelden(ctx, "kennung-b", geraet("geraet-b", 0), sitzung("hash-b"))
+		muss(t, err)
+		muss(t, s.XwingSchluesselAblegen(ctx, a.KontoID, []byte("xwing-a")))
+		muss(t, s.XwingSchluesselAblegen(ctx, b.KontoID, []byte("xwing-b")))
+		_, err = s.LoeschungBeantragen(ctx, a.KontoID, t0)
+		muss(t, err)
+		muss(t, s.KontoEntfernen(ctx, a.KontoID, t0))
+		xwingFehlt(t, s, a.KontoID)
+		xwingPruefen(t, s, b.KontoID, "xwing-b")
+	})
 }
