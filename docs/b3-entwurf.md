@@ -234,11 +234,24 @@ Geräte-Log und Löschen bei Konto löschen (E-B3-9). Deployt am 2026-12-18 (PR 
   (das eigene Gerät vorher, ein fremdes danach); `anmelden` veröffentlicht das
   Bündel und trägt das Gerät ein, wenn es fehlt. `kann_xwing` ist dort immer falsch.
 
-**B3b-1 umgesetzt und deployt (2026-12-18, PR #14, `server-00031-hkm`; Cloud-Test offen):** `FreigabeDienst`
+**B3b-1 umgesetzt und deployt (2026-12-18, PR #14, `server-00031-hkm`):** `FreigabeDienst`
 im Server mit Grenzen und Tageskontingenten, Konto löschen für Freigaben; in
 `protokoll` Umschläge (`Umschlaege`), Operationen (`Operationen`), die Verwaltung
 aus dem signierten Log (`Freigabeverwaltung`, E-B3-5) und der Ablauf
 (`Freigaben`); Adapter `ServerFreigaben`; Test-Client `freigabe-*` (nur klassisch).
+**In der Cloud getestet am 2026-12-18** mit dem Test-Client, Testkonto (`cloud-pc`)
+und Zweitkonto (`zweit`), Sitzungen mit dem Geräteschlüssel erneuert: klassische
+Freigabe angelegt, beide schreiben, beide lesen alle Operationen (Signatur und
+Entschlüsselung geprüft, Mitglieder aus dem signierten Log stimmen mit dem Server
+überein). Abgelehnt: Aufnehmen eines Mitglieds, Nicht-Kontakt bei Anlegen und
+Aufnehmen, doppeltes Mitglied, Zustimmen ohne Herabstufung, unbekannte Freigabe
+(nicht gefunden). **Gefunden:** Eine klassische Freigabe ließ sich herabstufen. Die
+anderen Geräte lehnten die Operation ab (Warnung, sie zählt nicht), aber der Client
+hätte sie nicht senden dürfen. Jetzt prüft `Freigaben` vor dem Senden mit den Regeln
+der Verwaltung und wirft `FreigabeAktionUnzulaessig` (auch statt der Stacktraces
+bei „schon Mitglied“ und „nicht im Log“). Die Test-Freigabe behält die abgelehnte
+Operation 4. Nicht in der Cloud getestet: Aufnehmen (kein drittes Konto), X-Wing und
+die Herabstufung selbst (Test-Client nur klassisch; kommt mit der App in B3b-2).
 Abweichungen und Ergänzungen:
 - **X-Wing als Schnittstelle `XwingVerfahren`:** `protokoll` verpackt und prüft,
   das Verfahren selbst liefert die App (B3b-2). Die JVM-Tests nehmen dafür HPKE mit

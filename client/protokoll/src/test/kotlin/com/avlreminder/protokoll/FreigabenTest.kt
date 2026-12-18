@@ -13,6 +13,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.MethodSource
 
 class FreigabenTest {
 
@@ -257,16 +259,76 @@ class FreigabenTest {
         assertThrows<FreigabeUngueltig> { als(anna) { oeffnen(id) } }
     }
 
-    @Test
-    fun `zustimmen nur zu einer Herabstufung aus dem Log`() {
-        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
-        assertThrows<IllegalArgumentException> { als(ben) { zustimmen(id, "0".repeat(32)) } }
+    /**
+     * Eine Aktion, die die Regeln der [Freigabeverwaltung] verletzt. [vorbereiten]
+     * legt die Freigabe an und gibt ihre ID zurück; [versuch] muss mit
+     * [FreigabeAktionUnzulaessig] scheitern, ohne etwas beim Server abzulegen,
+     * und [grund] nennen (eine klassische Freigabe ist auch „schon herabgestuft“).
+     */
+    class Unzulaessig(
+        private val name: String,
+        val grund: String,
+        val vorbereiten: FreigabenTest.() -> String,
+        val versuch: FreigabenTest.(String) -> Unit,
+    ) {
+        override fun toString() = name
     }
 
+    // KRITISCH (E-B3-5): Was die anderen Geräte ablehnen würden, sendet der Client
+    // gar nicht erst. Gefunden im Cloud-Test B3b-1: Eine klassische Freigabe
+    // ließ sich herabstufen, die Operation stand danach abgelehnt im Log.
+    @ParameterizedTest
+    @MethodSource("unzulaessigeAktionen")
+    fun `lehnt unzulässige Aktion ab, bevor sie zum Server geht`(fall: Unzulaessig) {
+        val id = fall.vorbereiten(this)
+        val vorher = server.freigaben.getValue(id).let { it.log.size to it.umschlaege.size }
+        val e = assertThrows<FreigabeAktionUnzulaessig> { fall.versuch(this, id) }
+        assertTrue(e.message!!.contains(fall.grund), "Grund: ${e.message}")
+        assertEquals(vorher, server.freigaben.getValue(id).let { it.log.size to it.umschlaege.size })
+    }
+
+    private fun xwingMitBen() = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
+
+    companion object {
+        @JvmStatic
+        fun unzulaessigeAktionen() = listOf(
+            Unzulaessig("herabstufen einer klassischen Freigabe", "Nur eine X-Wing-Freigabe", { als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_KLASSISCH) } }) {
+                als(anna) { herabstufen(it) }
+            },
+            Unzulaessig("herabstufen einer schon herabgestuften Freigabe", "schon herabgestuft", {
+                xwingMitBen().also { id ->
+                    // Erst herabstufen, dann zustimmen: als() wechselt die Sitzung beim Server.
+                    val herab = als(anna) { herabstufen(id) }
+                    als(ben) { zustimmen(id, herab) }
+                }
+            }) { als(ben) { herabstufen(it) } },
+            Unzulaessig("zustimmen ohne Herabstufung im Log", "nicht im Log", { xwingMitBen() }) { als(ben) { zustimmen(it, "0".repeat(32)) } },
+            Unzulaessig("zustimmen zu einer Operation, die keine Herabstufung ist", "nicht im Log", { xwingMitBen() }) {
+                val erste = als(ben) { oeffnen(it) }.operationen.first().operationId
+                als(ben) { zustimmen(it, erste) }
+            },
+            // Carl kam erst nach der Herabstufung dazu; für sie zählt er nicht.
+            Unzulaessig("zustimmen, wer bei der Herabstufung nicht Mitglied war", "nicht Mitglied", {
+                xwingMitBen().also { id ->
+                    val herab = als(anna) { herabstufen(id) }
+                    als(ben) { zustimmen(id, herab) }
+                    als(anna) { aufnehmen(id, carl.buendel) }
+                    letzteHerabstufung = herab
+                }
+            }) { als(carl) { zustimmen(it, letzteHerabstufung) } },
+            Unzulaessig("aufnehmen eines Mitglieds", "schon Mitglied", { xwingMitBen() }) { als(anna) { aufnehmen(it, ben.buendel) } },
+            Unzulaessig("klassischer Umschlag für ein Nicht-Mitglied", "ist nicht Mitglied", { als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_KLASSISCH) } }) {
+                als(anna) { klassischAblegen(it, carl.buendel) }
+            },
+        )
+    }
+
+    private var letzteHerabstufung = ""
+
     @Test
-    fun `aufnehmen lehnt bestehendes Mitglied ab`() {
-        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
-        assertThrows<IllegalArgumentException> { als(anna) { aufnehmen(id, ben.buendel) } }
+    fun `anlegen lehnt doppeltes Mitglied ab`() {
+        assertThrows<FreigabeAktionUnzulaessig> { als(anna) { anlegen(listOf(ben.buendel, ben.buendel), Stufe.STUFE_KLASSISCH) } }
+        assertTrue(server.freigaben.isEmpty())
     }
 
     @Test

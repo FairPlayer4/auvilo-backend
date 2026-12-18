@@ -20,6 +20,7 @@ import com.avlreminder.protokoll.FreigabeUngueltig
 import com.avlreminder.protokoll.Freigaben
 import com.avlreminder.protokoll.FreigabenGrenze
 import com.avlreminder.protokoll.Geraetelog
+import com.avlreminder.protokoll.FreigabeAktionUnzulaessig
 import com.avlreminder.protokoll.HerabstufungNoetig
 import com.avlreminder.protokoll.Personenbuendel
 import com.avlreminder.protokoll.UmschlagNichtErlaubt
@@ -172,7 +173,7 @@ fun main(args: Array<String>) {
             e is EntschluesselnFehlgeschlagen || e is DiagnoseTageslimit || e is DiagnoseZuGross ||
             e is NichtAngemeldet || e is AnmeldungAbgelehnt || e is GeraetGesperrt || e is LoeschungLaeuft ||
             e is KontaktcodeUngueltig || e is BuendelFehlt || e is BuendelVersionVeraltet || e is LogNummerVergeben ||
-            e is FreigabeNichtGefunden || e is FreigabenGrenze || e is HerabstufungNoetig
+            e is FreigabeNichtGefunden || e is FreigabenGrenze || e is HerabstufungNoetig || e is FreigabeAktionUnzulaessig
         ) {
             System.err.println("Fehler: ${e.message}")
             exitProcess(1)
