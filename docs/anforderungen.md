@@ -573,15 +573,24 @@ tragen die Tests die Spezifikation. Anleitung zum Review: [go-review.md](go-revi
      (B3-9). Einen anderen Weg für ältere Geräte (Bouncy Castle o. Ä., kein
      Eigenbau) suchen wir erst, wenn es nötig wird.
 
+   - (b) **Entschieden 2026-12-18:** Geprüft wird mit instrumentierten Tests auf dem
+     Emulator API 37 in einem eigenen CI-Job der App, parallel zum bisherigen. Er
+     läuft auf `main` und bei PRs nach `main` immer, sonst nur, wenn sich die
+     Kryptografie ändert (`protokoll`, Krypto-Adapter der App). Dazu Testvektoren
+     aus Go (`crypto/hpke`, `MLKEM768X25519`).
+
    Noch offen:
-   - (b) Wie prüfen wir es ohne JVM? Instrumentierte Tests auf dem Emulator API 37,
-     Testvektoren aus Go (`crypto/hpke`, `MLKEM768X25519`).
    - (c) Wird der Personenschlüssel dafür neu erzeugt? Bis zur Sicherheitsphase
      ginge das, weil zu deren Beginn ohnehin alle Schlüssel neu entstehen.
    - (d) Wann entsteht der X-Wing-Schlüssel? Erzeugen kann ihn nur ein Gerät ab
      Android 17. Ist das erste Gerät einer Person älter, entsteht er erst, wenn
      ein Gerät ab Android 17 das Teilen einschaltet. Dann kommt er ins
      Schlüssel-Backup wie die übrigen Schlüssel.
+   - (e) Ältere Geräte und der Test-Client bekommen den X-Wing-Schlüssel mit dem
+     Schlüssel-Backup, können ihn aber nicht benutzen. Zu prüfen: Lesen und
+     speichern sie das Keyset trotzdem unverändert, oder lehnt Tink es dort schon
+     beim Einlesen ab? Im zweiten Fall würde ein solches Gerät die Wiederherstellung
+     abbrechen oder den Schlüssel beim nächsten Hochladen verlieren.
 
    Vor B3.
 
@@ -714,3 +723,4 @@ tragen die Tests die Spezifikation. Anleitung zum Review: [go-review.md](go-revi
 | 2026-11-24 | **CI statt lokaler Pflichtprüfung** (Kevin: „Ja, umstellen“): Seit dem öffentlichen Repo sind GitHub-Minuten kostenlos. Die CI auf `develop`, `main` und bei PRs ist die maßgebliche Prüfung: nach dem Push den Lauf abwarten, nach `main` nur mit grüner PR-CI. Dazu kamen actionlint (Job `rest`) und der Image-Test (Job `image`) in `ci.yml`, die bisher nur `pruefen.sh voll` hatte. `werkzeuge/pruefen.sh` bleibt als Werkzeug (Fehler nachstellen, schnelle Rückmeldung), ist aber keine Pflicht mehr. Ersetzt die Pflicht aus der Entscheidung vom 2026-11-13. In der App ersetzt die CI das strenge Bauen vor einem PR; lokal gebaut wird dort ohnehin für die APK. |
 | 2026-12-08 | **Post-Quanten- bzw. hybride Verschlüsselung als Ziel** (Kevin: „alles wichtige auf Post Quantum Verschlüsslung bzw. Hybride Verschlüsslung umstellen“): Was Inhalte oder Schlüssel langfristig schützt, wird hybrid (klassisch + Post-Quanten). Zuerst der Umschlag für Freigabe-Schlüssel mit X-Wing vor B3 (B3-9, offene Frage 5), Signaturen später; Symmetrisches mit 256 Bit bleibt, wie es ist. Stand der Bibliotheken in Kap. 4.1. | Schutz gegen „jetzt speichern, später entschlüsseln“ und gegen Schwachstellen, die jemand (auch mit KI) in einem einzelnen Verfahren findet: Bei hybriden Verfahren muss beides brechen. Hybrid statt nur Post-Quanten, weil ML-KEM und ML-DSA noch jung sind. |
 | 2026-12-13 | **Teilen (B3) vorerst nur ab Android 17** (Kevin: „Teilen erst ab Android 17 wäre erstmal vertretbar“): Der X-Wing-Umschlag (B3-9) läuft mit Tink nur auf Android 17 sicher (Kap. 10, Frage 5). Die App behält `minSdk = 34`; ältere Geräte sichern und stellen wieder her wie bisher, bieten Teilen aber nicht an und sagen das. Ob ein Gerät X-Wing kann, prüft die App zur Laufzeit. | Kein Eigenbau und keine zweite Krypto-Bibliothek nur für ältere Geräte. Hybrid von Anfang an statt eines klassischen Umschlags, der später umgestellt werden müsste. Ein anderer Weg für ältere Geräte kommt erst, wenn er gebraucht wird. |
+| 2026-12-18 | **Emulator-Tests für X-Wing in der CI** (Kap. 10, Frage 5 (b); Kevin: „CI Emulator nach deiner Empfehlung, der parallele Job kann in main immer laufen und sonst nur bei Bedarf“): Ein eigener Job der App-CI testet auf dem Emulator API 37, parallel zum bisherigen Job. Er läuft auf `main` und bei PRs nach `main` immer, sonst nur bei Änderungen an der Kryptografie. | Tink bietet X-Wing auf der JVM nicht an; ohne Emulator bliebe der Umschlag in der CI ungetestet. Parallel verlängert er den Lauf kaum, nur bei Bedarf belastet er die normalen Pushes nicht. Nur lokal zu prüfen widerspräche „die CI ist die maßgebliche Prüfung“. |
