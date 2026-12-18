@@ -1,0 +1,279 @@
+package com.avlreminder.protokoll
+
+import com.avlreminder.protokoll.inhalt.v1.Aenderung
+import com.avlreminder.protokoll.inhalt.v1.FeldGesetzt
+import com.avlreminder.protokoll.inhalt.v1.OperationInhalt
+import com.avlreminder.schnittstelle.v1.Stufe
+import com.avlreminder.schnittstelle.v1.Umschlag
+import com.avlreminder.schnittstelle.v1.UmschlagInhalt
+import com.google.protobuf.ByteString
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
+
+class FreigabenTest {
+
+    /**
+     * Server im Speicher mit den Regeln aus dienst/teilen.go, soweit der Client
+     * sie merkt: nur Mitglieder, Umschläge je Empfänger, Log mit fortlaufender Nummer.
+     */
+    class FalscherServer(private val seitengroesse: Int = 100) : FreigabenServer {
+        class F(val mitglieder: MutableList<String>, val umschlaege: MutableList<Umschlag>, val log: MutableList<ServerOperation>)
+
+        val freigaben = mutableMapOf<String, F>()
+
+        /** Das Konto der Sitzung; der Test setzt es vor jedem Aufruf über [als]. */
+        var konto = ""
+
+        private fun f(id: String) = freigaben[id]?.takeIf { konto in it.mitglieder } ?: throw FreigabeNichtGefunden(id)
+
+        private fun empfaenger(u: Umschlag) = UmschlagInhalt.parseFrom(u.inhalt).empfaenger
+
+        private fun F.anhaengen(op: NeueOperation): Long {
+            log += ServerOperation(log.size + 1L, op.operationId, konto, op.chiffrat)
+            return log.size.toLong()
+        }
+
+        override suspend fun anlegen(freigabeId: String, mitglieder: List<String>, umschlaege: List<Umschlag>, erste: NeueOperation) {
+            check(freigabeId !in freigaben)
+            check(mitglieder.first() == konto)
+            check(umschlaege.map(::empfaenger) == mitglieder)
+            freigaben[freigabeId] = F(mitglieder.toMutableList(), umschlaege.toMutableList(), mutableListOf()).also { it.anhaengen(erste) }
+        }
+
+        override suspend fun auflisten() = freigaben.filter { konto in it.value.mitglieder }.map { (id, f) -> FreigabeStand(id, f.mitglieder.toList(), f.log.size.toLong()) }
+
+        override suspend fun mitgliedHinzufuegen(freigabeId: String, kontoId: String, umschlag: Umschlag, operation: NeueOperation): Long {
+            val f = f(freigabeId)
+            check(empfaenger(umschlag) == kontoId)
+            f.mitglieder += kontoId
+            f.umschlaege += umschlag
+            return f.anhaengen(operation)
+        }
+
+        override suspend fun umschlagAblegen(freigabeId: String, umschlag: Umschlag) {
+            val f = f(freigabeId)
+            check(empfaenger(umschlag) in f.mitglieder)
+            f.umschlaege += umschlag
+        }
+
+        // Was sich nicht lesen lässt, gibt er mit heraus: Ein manipulierter Server kann alles liefern.
+        override suspend fun umschlaegeHolen(freigabeId: String) =
+            f(freigabeId).umschlaege.filter { runCatching { empfaenger(it) == konto }.getOrDefault(true) }
+
+        override suspend fun anhaengen(freigabeId: String, operation: NeueOperation) = f(freigabeId).anhaengen(operation)
+
+        override suspend fun operationenHolen(freigabeId: String, ab: Long) = f(freigabeId).log.filter { it.nummer >= ab }.take(seitengroesse)
+    }
+
+    private val server = FalscherServer(seitengroesse = 2)
+    private val anna = Testperson(KONTO_ANNA, mitXwing = true)
+    private val ben = Testperson(KONTO_BEN, mitXwing = true)
+    private val carl = Testperson(KONTO_CARL, mitXwing = false)
+    private val alle = listOf(anna, ben, carl).associateBy { it.konto }
+    private var uhr = 1_000L
+
+    /** Die Freigaben-Abläufe von [p]; jeder kennt jeden als Kontakt. */
+    private fun von(p: Testperson) = Freigaben(p.konto, p.schluessel, p.buendel, server, { alle[it]?.buendel }, p.xwing, { uhr })
+
+    /** Führt [block] als [p] aus (Sitzung beim Server). */
+    private fun <T> als(p: Testperson, block: suspend Freigaben.() -> T): T = runBlocking {
+        server.konto = p.konto
+        von(p).block()
+    }
+
+    private val feld = Aenderung.newBuilder().setFeldGesetzt(FeldGesetzt.newBuilder().setPfad("titel")).build()
+
+    @Test
+    fun `Anna legt mit Ben eine X-Wing-Freigabe an, beide schreiben`() {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
+        assertEquals(2L, als(ben) { anhaengen(id, feld) })
+        assertEquals(3L, als(anna) { anhaengen(id, feld) })
+
+        val f = als(ben) { oeffnen(id) }
+        assertEquals(Stufe.STUFE_XWING, f.eigeneStufe)
+        assertEquals(Stufe.STUFE_XWING, f.verwaltung.stufe)
+        assertEquals(listOf(KONTO_ANNA, KONTO_BEN), f.verwaltung.mitglieder)
+        assertEquals(listOf(1L, 2L, 3L), f.operationen.map { it.nummer })
+        assertEquals(listOf(id), als(ben) { auflisten() }.map { it.freigabeId })
+    }
+
+    @Test
+    fun `Operationen zählen je Absender, verketten und haben eine steigende Uhr`() {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
+        uhr = 500 // Die Uhr von Bens Gerät geht nach.
+        als(ben) { anhaengen(id, feld) }
+        uhr = 2_000
+        als(anna) { anhaengen(id, feld) }
+
+        val ops = als(anna) { oeffnen(id) }.operationen
+        assertEquals(listOf(1L, 1L, 2L), ops.map { it.inhalt.nummer })
+        assertEquals(0, ops[0].inhalt.vorgaenger.size())
+        for (i in 1 until ops.size) assertArrayEquals(ops[i - 1].hash, ops[i].inhalt.vorgaenger.toByteArray())
+        assertEquals(listOf(1_000L to 0, 1_000L to 1, 2_000L to 0), ops.map { it.inhalt.uhr.millis to it.inhalt.uhr.zaehler })
+    }
+
+    @Test
+    fun `klassische Freigabe mit Carl ohne X-Wing`() {
+        val id = als(anna) { anlegen(listOf(carl.buendel), Stufe.STUFE_KLASSISCH) }
+        assertEquals(Stufe.STUFE_KLASSISCH, als(carl) { oeffnen(id) }.eigeneStufe)
+    }
+
+    @Test
+    fun `X-Wing-Freigabe mit Carl ohne X-Wing braucht eine Herabstufung`() {
+        assertThrows<HerabstufungNoetig> { als(anna) { anlegen(listOf(ben.buendel, carl.buendel), Stufe.STUFE_XWING) } }
+        assertTrue(server.freigaben.isEmpty())
+    }
+
+    @Test
+    fun `Carl kann keine X-Wing-Freigabe anlegen`() {
+        assertThrows<HerabstufungNoetig> { als(carl) { anlegen(listOf(anna.buendel), Stufe.STUFE_XWING) } }
+    }
+
+    @Test
+    fun `Carl kommt erst nach Herabstufung und Zustimmung aller dazu`() {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
+        assertThrows<HerabstufungNoetig> { als(anna) { aufnehmen(id, carl.buendel) } }
+
+        val herab = als(anna) { herabstufen(id) }
+        // Bens Zustimmung fehlt noch.
+        assertThrows<HerabstufungNoetig> { als(anna) { aufnehmen(id, carl.buendel) } }
+        als(ben) { zustimmen(id, herab) }
+        als(anna) { aufnehmen(id, carl.buendel) }
+
+        val f = als(carl) { oeffnen(id) }
+        assertEquals(Stufe.STUFE_KLASSISCH, f.eigeneStufe)
+        assertEquals(listOf(KONTO_ANNA, KONTO_BEN, KONTO_CARL), f.verwaltung.mitglieder)
+        // Ben und Anna lesen weiter mit X-Wing.
+        assertEquals(Stufe.STUFE_XWING, als(ben) { oeffnen(id) }.eigeneStufe)
+    }
+
+    @Test
+    fun `Mitglied mit X-Wing wird auch in klassischer Freigabe mit X-Wing aufgenommen`() {
+        val id = als(anna) { anlegen(listOf(carl.buendel), Stufe.STUFE_KLASSISCH) }
+        als(anna) { aufnehmen(id, ben.buendel) }
+        assertEquals(Stufe.STUFE_XWING, als(ben) { oeffnen(id) }.eigeneStufe)
+    }
+
+    @Test
+    fun `klassischer Umschlag für ein älteres Gerät nur nach Herabstufung`() {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
+        assertThrows<HerabstufungNoetig> { als(anna) { klassischAblegen(id, ben.buendel) } }
+        val herab = als(anna) { herabstufen(id) }
+        als(ben) { zustimmen(id, herab) }
+        als(anna) { klassischAblegen(id, ben.buendel) }
+        // Bens älteres Gerät: derselbe Personenschlüssel, aber kein X-Wing.
+        server.konto = KONTO_BEN
+        val f = runBlocking { Freigaben(KONTO_BEN, ben.schluessel, ben.buendel, server, { alle[it]?.buendel }, null).oeffnen(id) }
+        assertEquals(Stufe.STUFE_KLASSISCH, f.eigeneStufe)
+    }
+
+    // KRITISCH (E-B3-5): Ben legt ohne Herabstufung einen klassischen Umschlag für
+    // Carl ab und trägt ihn beim Server ein. Carl nimmt ihn nicht an.
+    @Test
+    fun `Carl lehnt klassischen Umschlag ohne Herabstufung ab`() {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
+        val schluessel = als(ben) { oeffnen(id) }.schluessel
+        server.freigaben.getValue(id).mitglieder += KONTO_CARL
+        server.freigaben.getValue(id).umschlaege +=
+            Umschlaege.verpacken(schluessel, id, 1, carl.buendel, Stufe.STUFE_KLASSISCH, ben.schluessel, KONTO_BEN, null)
+        assertThrows<UmschlagNichtErlaubt> { als(carl) { oeffnen(id) } }
+    }
+
+    // KRITISCH: Ein Umschlag mit einem anderen Schlüssel (z. B. von Ben, um Anna
+    // eine eigene Fassung unterzuschieben) gilt nicht: Die erste Operation geht
+    // damit nicht auf.
+    @Test
+    fun `lehnt Umschlag mit fremdem Schlüssel ab`() {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
+        val f = server.freigaben.getValue(id)
+        f.umschlaege.clear()
+        f.umschlaege += Umschlaege.verpacken(SymmetrischerSchluessel.erzeugen(), id, 1, anna.buendel, Stufe.STUFE_XWING, ben.schluessel, KONTO_BEN, ben.xwing)
+        assertThrows<UmschlagUngueltig> { als(anna) { oeffnen(id) } }
+    }
+
+    @Test
+    fun `nimmt den X-Wing-Umschlag, auch wenn ein kaputter davor liegt`() {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
+        val f = server.freigaben.getValue(id)
+        val kaputt = Umschlag.newBuilder().setInhalt(ByteString.copyFrom(byteArrayOf(0x0a, 0x7f))).build()
+        f.umschlaege.add(0, kaputt)
+        assertEquals(Stufe.STUFE_XWING, als(ben) { oeffnen(id) }.eigeneStufe)
+    }
+
+    @Test
+    fun `ohne Umschlag lässt sich nichts öffnen`() {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
+        server.freigaben.getValue(id).umschlaege.clear()
+        assertThrows<UmschlagUngueltig> { als(ben) { oeffnen(id) } }
+    }
+
+    @Test
+    fun `Nicht-Mitglied bekommt nicht gefunden`() {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
+        assertThrows<FreigabeNichtGefunden> { als(carl) { oeffnen(id) } }
+    }
+
+    @Test
+    fun `unlesbare Operation zählt nicht, der Rest bleibt`() {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
+        server.konto = KONTO_BEN
+        runBlocking { server.anhaengen(id, NeueOperation("f".repeat(32), byteArrayOf(1, 2, 3))) }
+        als(ben) { anhaengen(id, feld) }
+
+        val f = als(anna) { oeffnen(id) }
+        assertEquals(listOf(1L, 3L), f.operationen.map { it.nummer })
+        assertEquals(listOf(2L), f.nichtLesbar.map { it.nummer })
+    }
+
+    // KRITISCH (E-B3-4): Ein Nicht-Mitglied, das der Server ins Log schreiben
+    // lässt, nimmt niemanden auf; es zählt nur das signierte Log.
+    @Test
+    fun `Operation eines Nicht-Mitglieds zählt nicht`() {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
+        val schluessel = als(anna) { oeffnen(id) }.schluessel
+        val inhalt = OperationInhalt.newBuilder().setOperationId("c".repeat(32)).setFreigabeId(id).setSchluesselVersion(1)
+            .setAbsender(KONTO_CARL).setNummer(1).addAenderungen(FreigabeverwaltungTest.hinzu(KONTO_CARL)).build()
+        server.freigaben.getValue(id).log += ServerOperation(2, inhalt.operationId, KONTO_CARL, Operationen.versiegeln(inhalt, carl.schluessel, schluessel))
+
+        val f = als(anna) { oeffnen(id) }
+        assertEquals(listOf(KONTO_ANNA, KONTO_BEN), f.verwaltung.mitglieder)
+        assertEquals(listOf(2L), f.verwaltung.abgelehnt.map { it.nummer })
+    }
+
+    @Test
+    fun `erste Operation von jemand anderem macht die Freigabe ungültig`() {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
+        val f = server.freigaben.getValue(id)
+        val erste = f.log.first()
+        // Ben ersetzt die erste Operation durch eine eigene ohne Angelegt.
+        val schluessel = als(ben) { oeffnen(id) }.schluessel
+        val inhalt = OperationInhalt.newBuilder().setOperationId(erste.operationId).setFreigabeId(id).setSchluesselVersion(1)
+            .setAbsender(KONTO_BEN).setNummer(1).addAenderungen(feld).build()
+        f.log[0] = ServerOperation(1, erste.operationId, KONTO_BEN, Operationen.versiegeln(inhalt, ben.schluessel, schluessel))
+        assertThrows<FreigabeUngueltig> { als(anna) { oeffnen(id) } }
+    }
+
+    @Test
+    fun `zustimmen nur zu einer Herabstufung aus dem Log`() {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
+        assertThrows<IllegalArgumentException> { als(ben) { zustimmen(id, "0".repeat(32)) } }
+    }
+
+    @Test
+    fun `aufnehmen lehnt bestehendes Mitglied ab`() {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
+        assertThrows<IllegalArgumentException> { als(anna) { aufnehmen(id, ben.buendel) } }
+    }
+
+    @Test
+    fun `erste Operation ist von Anna und legt die Freigabe an`() {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
+        val erste = als(ben) { oeffnen(id) }.operationen.first()
+        assertEquals(KONTO_ANNA, erste.absender)
+        assertEquals(Aenderung.ArtCase.ANGELEGT, erste.inhalt.aenderungenList.single().artCase)
+    }
+}

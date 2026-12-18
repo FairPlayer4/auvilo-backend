@@ -51,6 +51,15 @@ var richtlinien = map[string]richtlinie{
 	avlreminderv1connect.PersonenDienstBuendelVeroeffentlichenProcedure: freigeschaltet,
 	avlreminderv1connect.PersonenDienstBuendelHolenProcedure:            freigeschaltet,
 
+	// Teilen (B3b): alles nur mit freigeschaltetem Gerät, auch das Lesen.
+	avlreminderv1connect.FreigabeDienstFreigabeAnlegenProcedure:     freigeschaltet,
+	avlreminderv1connect.FreigabeDienstFreigabenAuflistenProcedure:  freigeschaltet,
+	avlreminderv1connect.FreigabeDienstMitgliedHinzufuegenProcedure: freigeschaltet,
+	avlreminderv1connect.FreigabeDienstUmschlagAblegenProcedure:     freigeschaltet,
+	avlreminderv1connect.FreigabeDienstUmschlaegeHolenProcedure:     freigeschaltet,
+	avlreminderv1connect.FreigabeDienstOperationAnhaengenProcedure:  freigeschaltet,
+	avlreminderv1connect.FreigabeDienstOperationenHolenProcedure:    freigeschaltet,
+
 	avlreminderv1connect.SchluesselDienstBackupHolenProcedure:     nurSitzung,
 	avlreminderv1connect.SchluesselDienstBackupLoeschenProcedure:  freigeschaltet,
 	avlreminderv1connect.SchluesselDienstBackupSpeichernProcedure: eigeneRegel,

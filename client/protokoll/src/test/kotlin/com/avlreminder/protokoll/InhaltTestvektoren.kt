@@ -86,7 +86,7 @@ internal object InhaltTestvektorenErzeuger {
                 nutzlast_text = String(sicherung.nutzlast),
             ),
             umschlag = UmschlagVektor(
-                umschlag_base64 = b64.encodeToString(bund.person.oeffentlich.verpacken(freigabe)),
+                umschlag_base64 = b64.encodeToString(bund.person.oeffentlich.verpacken(freigabe, UMSCHLAG_V1_INFO)),
                 probe_base64 = b64.encodeToString(freigabe.verschluesseln("Probe".toByteArray(), "freigabe-1".toByteArray())),
                 probe_zugehoerig = "freigabe-1",
                 probe_klartext = "Probe",

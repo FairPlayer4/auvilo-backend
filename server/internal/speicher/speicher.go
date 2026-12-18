@@ -102,6 +102,8 @@ type Backup struct {
 type Speicher interface {
 	// Bündel und Geräte-Log (B3a), siehe personen.go.
 	Personen
+	// Freigaben zwischen Personen (B3b), siehe freigaben.go.
+	Freigaben
 
 	// Anmelden sucht das Konto zur Kennung (legt es beim ersten Mal an), legt
 	// das Gerät an, falls es neu ist, und stellt die Sitzung aus – alles in

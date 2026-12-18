@@ -1,6 +1,6 @@
 # Client-Formate (maßgeblich)
 
-> Stand: 2026-12-18 (B3a: Fingerabdruck, Bündel, Geräte-Log, Kontaktzeile; zuerst
+> Stand: 2026-12-18 (B3b: Umschlag v2, Operation; B3a: Fingerabdruck, Bündel, Geräte-Log, Kontaktzeile; zuerst
 > 2026-11-02, Etappe B2b, Review-Empfehlung A3). Diese Datei beschreibt
 > die Bytes, die nur Clients lesen. Der Server speichert sie, versteht sie aber
 > nicht. Code: `client/protokoll`. Proto-Dateien: `proto/avlreminder/inhalt/v1`.
@@ -32,7 +32,10 @@ Tink-Konfiguration: `TinkConfig2026`, ausdrücklich je Aufruf (keine globale Reg
 Format v2 seit 2026-11-23 (SE6, [anforderungen.md](anforderungen.md)): Jeder Schlüssel
 aus dem Wiederherstellungsschlüssel ist per HKDF mit eigenem Label abgeleitet.
 - Klartext: `SchluesselBackup` ([backup.proto](../proto/avlreminder/inhalt/v1/backup.proto)):
-  die drei Keysets mit privatem Teil.
+  die drei Keysets mit privatem Teil, seit B3b dazu wahlweise der private
+  X-Wing-Schlüssel (Feld 4, Frage 5 (e)). Ihn liest nur die App ab Android 17;
+  ältere Geräte und der Test-Client schreiben die Bytes unverändert zurück
+  (`SchluesselbundTest`).
 - Backup-Schlüssel: HKDF-SHA256(Wiederherstellungsschlüssel, Salz leer, info
   `"avlreminder/backupschluessel/v2"`, 32 Bytes).
 - Verschlüsselt: XChaCha20-Poly1305 mit dem Backup-Schlüssel.
@@ -100,15 +103,42 @@ die Formatkennung: Ein neues Format bekommt `…/v2`.
 {"zeit":"2026-11-04T09:12:03.120Z","stufe":"WARN","bereich":"sicherung","ereignis":"hochladen_fehlgeschlagen","felder":{"versuch":3,"code":"unavailable"}}
 ```
 
-## Umschlag (`avlreminder/umschlag/v1`, vorbereitet für B3)
-- Ein Freigabe-Schlüssel (Tink-Keyset binär, mit geheimem Teil), mit HPKE für den
-  öffentlichen Personenschlüssel des Empfängers verschlüsselt.
-- Kontext-Info von HPKE: `"avlreminder/umschlag/v1\n"`. Bindung an eine Freigabe
-  oder einen Empfänger kommt mit B3 (Review A4).
+## Umschlag (`avlreminder/umschlag/v2`, B3b)
+- Ein Freigabe-Schlüssel (Tink-Keyset binär mit geheimem Teil, ein Schlüssel
+  XChaCha20-Poly1305), mit HPKE für ein öffentliches Keyset aus dem Bündel des
+  Empfängers verschlüsselt: X-Wing bei Stufe `xwing`, X25519 bei `klassisch`.
+- Kontext-Info von HPKE (bindet an Freigabe, Version und Empfänger, Review A4):
+  `"avlreminder/umschlag/v2\n" + freigabe_id + "\n" + schluessel_version (dezimal)
+  + "\n" + empfaenger`. Ein Umschlag für Anna in Freigabe 1 lässt sich so weder für
+  Ben noch in Freigabe 2 entpacken.
+- Das Chiffrat steht in `UmschlagInhalt` ([signiert.proto](../proto/avlreminder/v1/signiert.proto))
+  mit Freigabe-ID, Version, Empfänger, Absender und Stufe; signiert mit dem
+  Personenschlüssel des Absenders (Präfix `umschlaginhalt/v1`). Der Empfänger prüft
+  die Signatur mit dem Bündel des Absenders und dass der Absender laut Log Mitglied
+  ist.
+- `avlreminder/umschlag/v1` (ohne Bindung) gab es nur vorbereitet; nichts damit
+  ist gespeichert.
+
+## Operation (`avlreminder/operation/v1`, B3b)
+- `OperationInhalt` ([operation.proto](../proto/avlreminder/inhalt/v1/operation.proto))
+  wird zuerst signiert (Personenschlüssel des Absenders, Präfix `operation/v1`) und
+  als `SignierteOperation` dann mit dem Freigabe-Schlüssel verschlüsselt (Tink AEAD,
+  mit Tink-Präfix).
+- Associated Data: `"avlreminder/operationchiffrat/v1\n" + freigabe_id + "\n" +
+  schluessel_version (dezimal)`.
+- Größe: höchstens 16 KiB Chiffrat (Server und Client).
+- Beim Lesen prüft der Client: entschlüsselt mit der Version aus dem Umschlag;
+  `operation_id` und Absender wie beim Server angegeben; `freigabe_id` passt;
+  Signatur mit dem Bündel des Absenders; der Absender ist zu diesem Zeitpunkt
+  Mitglied. Nummer, Vorgänger und Uhr prüft er ab B3c.
+- Die erste Operation (Nummer 1 im Log) enthält genau `Angelegt` mit Stufe und
+  Mitgliedern; nur sie darf `Angelegt` enthalten. Regeln zu Herabstufung und
+  Zustimmung: [b3-entwurf.md](b3-entwurf.md), E-B3-5.
 
 ## Signatur
-- Ed25519 über `präfix + daten`; Präfixe: `"avlreminder/operation/v1\n"` (B3c),
-  `"avlreminder/personenbuendel/v1\n"` und `"avlreminder/geraetelog/v1\n"` (B3a).
+- Ed25519 über `präfix + daten`; Präfixe: `"avlreminder/personenbuendel/v1\n"` und
+  `"avlreminder/geraetelog/v1\n"` (B3a), `"avlreminder/umschlaginhalt/v1\n"` und
+  `"avlreminder/operation/v1\n"` (B3b).
   `"avlreminder/kontakt/v1\n"` ist entfallen (2026-12-18): Der QR-Code ist nicht
   signiert (E-B3-3).
 - Signatur mit Tink-Präfix (5 Bytes, Schlüssel-ID) vor den 64 Bytes Ed25519.

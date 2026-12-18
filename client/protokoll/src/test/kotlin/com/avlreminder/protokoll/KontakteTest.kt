@@ -126,7 +126,7 @@ class KontakteTest {
     fun `lehnt das eigene Konto als Kontakt ab`() = runBlocking {
         val k = kontakte()
         server.buendel[KONTO_BEN] = Personenbuendel.erzeugen(ben, KONTO_BEN, 1).signiert
-        assertThrows<IllegalArgumentException> { k.hinzufuegen(Kontaktcode(KONTO_BEN, ben.oeffentlich.identitaet)) }
+        assertThrows<KontaktcodeUngueltig> { k.hinzufuegen(Kontaktcode(KONTO_BEN, ben.oeffentlich.identitaet)) }
         assertEquals(emptyList<GespeicherterKontakt>(), ablage.kontakte)
     }
 

@@ -45,7 +45,7 @@ class InhaltTestvektorenTest {
     @Test
     fun `der feste Umschlag öffnet sich mit dem Personenschlüssel aus dem Backup`() {
         val u = v.umschlag
-        val freigabe = bund.person.entpacken(b64.decode(u.umschlag_base64))
+        val freigabe = bund.person.entpacken(b64.decode(u.umschlag_base64), UMSCHLAG_V1_INFO)
         assertArrayEquals(u.probe_klartext.toByteArray(), freigabe.entschluesseln(b64.decode(u.probe_base64), u.probe_zugehoerig.toByteArray()))
     }
 

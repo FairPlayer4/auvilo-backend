@@ -75,3 +75,40 @@ enum GeraeteLogArt {
   // Das Gerät ist ab hier gesperrt (endgültig, wie GeraetSperren).
   GERAETE_LOG_ART_GESPERRT = 2;
 }
+
+// Ein signierter Umschlag (Etappe B3b, E-B3-4): der Freigabe-Schlüssel für
+// ein Mitglied, mit HPKE für dessen Bündel verpackt. Der Server legt ihn je
+// Freigabe, Version, Empfänger und Stufe ab (freigaben.proto) und liest dafür
+// diese Felder aus inhalt; die Signatur prüfen die Clients.
+message Umschlag {
+  // Serialisiertes UmschlagInhalt.
+  bytes inhalt = 1;
+  // Ed25519 (Tink) des Absenders über die UTF-8-Bytes von
+  // "avlreminder/umschlaginhalt/v1\n" + inhalt.
+  bytes signatur = 2;
+}
+
+message UmschlagInhalt {
+  // Freigabe, zu der der Schlüssel gehört (32 Zeichen 0-9a-f).
+  string freigabe_id = 1;
+  // Version des Freigabe-Schlüssels, ab 1 (in B3 nur 1, Rotation mit B4).
+  int32 schluessel_version = 2;
+  // Konto-ID des Mitglieds, für das verpackt ist.
+  string empfaenger = 3;
+  // Konto-ID des Mitglieds, das verpackt und signiert hat.
+  string absender = 4;
+  // Mit welchem Schlüssel aus dem Bündel des Empfängers verpackt ist.
+  Stufe stufe = 5;
+  // HPKE-Chiffrat des Freigabe-Schlüssels (Tink-Keyset binär). Info von HPKE:
+  // docs/formate.md, „Umschlag“; sie bindet Freigabe, Version und Empfänger.
+  bytes chiffrat = 6;
+}
+
+// Schutzstufe einer Freigabe bzw. eines Umschlags (B3-9, E-B3-5).
+enum Stufe {
+  STUFE_UNSPECIFIED = 0;
+  // HPKE mit X25519 (Fallback für Geräte unter Android 17).
+  STUFE_KLASSISCH = 1;
+  // HPKE mit X-Wing (hybrid mit ML-KEM-768), ab Android 17.
+  STUFE_XWING = 2;
+}

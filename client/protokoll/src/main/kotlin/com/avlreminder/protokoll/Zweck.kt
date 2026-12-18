@@ -25,8 +25,14 @@ internal object Zweck {
     /** Datensicherung, verschlüsselt mit dem Tresorschlüssel; dahinter die Konto-ID. */
     const val DATENSICHERUNG = "avlreminder/datensicherung/v1\n"
 
-    /** Ein Schlüssel, verpackt für den Personenschlüssel eines anderen. */
-    const val UMSCHLAG = "avlreminder/umschlag/v1\n"
+    /**
+     * Ein Freigabe-Schlüssel, verpackt für den Personenschlüssel eines Mitglieds;
+     * dahinter Freigabe, Version und Empfänger ([Umschlaege.info]).
+     */
+    const val UMSCHLAG = "avlreminder/umschlag/v2\n"
+
+    /** Associated Data einer Operation; dahinter Freigabe und Version ([Operationen.zugehoerig]). */
+    const val OPERATION_CHIFFRAT = "avlreminder/operationchiffrat/v1\n"
 
     /**
      * Signatur, mit der sich ein Gerät beim Server freischaltet; dahinter die
@@ -47,8 +53,11 @@ internal object Zweck {
  * Fingerabdruck, und das Bündel vom Server ist signiert.
  */
 enum class Signaturzweck(internal val praefix: String) {
-    /** Operationen in einer Freigabe (E-B3-6). */
+    /** Operationen in einer Freigabe (E-B3-6, operation.proto). */
     OPERATION("avlreminder/operation/v1\n"),
+
+    /** Ein Umschlag für ein Mitglied einer Freigabe (E-B3-4, signiert.proto). */
+    UMSCHLAGINHALT("avlreminder/umschlaginhalt/v1\n"),
 
     /** Das Bündel der öffentlichen Schlüssel (E-B3-1, signiert.proto). */
     PERSONENBUENDEL("avlreminder/personenbuendel/v1\n"),

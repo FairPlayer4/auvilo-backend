@@ -102,12 +102,13 @@ class Kontakte(
      * passt ([Personenbuendel.pruefen]). War der Kontakt mit demselben
      * Fingerabdruck schon da, darf das Bündel nicht älter sein als das bekannte.
      *
+     * @throws KontaktcodeUngueltig wenn es die eigene Kontaktzeile ist.
      * @throws BuendelFehlt wenn die Person (noch) kein Bündel veröffentlicht hat.
      * @throws BuendelUngueltig wenn es nicht zum QR-Code passt.
      * @throws BuendelRueckschritt wenn es älter ist als das bekannte.
      */
     suspend fun hinzufuegen(code: Kontaktcode): Hinzugefuegt {
-        require(code.kontoId != eigeneKontoId) { "Das ist das eigene Konto" }
+        if (code.kontoId == eigeneKontoId) throw KontaktcodeUngueltig("Das ist die eigene Kontaktzeile")
         val neu = holen(code.kontoId, code.fingerabdruck)
         val liste = ablage.laden()
         val alt = liste.find { it.kontoId == code.kontoId }?.geprueft()

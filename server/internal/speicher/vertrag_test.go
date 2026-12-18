@@ -1656,6 +1656,7 @@ func pruefeVertrag(t *testing.T, neu func(t *testing.T) Speicher) {
 		}
 	})
 	pruefePersonenVertrag(t, neu)
+	pruefeFreigabenVertrag(t, neu)
 }
 
 // Umfang der Gleichzeitigkeitsfälle: genug, dass Rennen gegen den Emulator

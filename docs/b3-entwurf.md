@@ -212,8 +212,8 @@ Verarbeitung „Teilen“; sie kommen vor dem ersten echten Teilen dazu
 ## Stand der Umsetzung
 **B3a umgesetzt (2026-12-18, develop):** Bündel und Fingerabdruck (E-B3-1),
 Geräte-Log (E-B3-2), Kontakte im Test-Client (E-B3-3), Server mit `PersonenDienst`,
-Geräte-Log und Löschen bei Konto löschen (E-B3-9). Noch nicht deployt und nicht in
-der Cloud getestet. Abweichungen vom Entwurf unten:
+Geräte-Log und Löschen bei Konto löschen (E-B3-9). Deployt am 2026-12-18 (PR #13,
+`server-00029-f72`). **In der Cloud getestet am 2026-12-18** mit dem Test-Client: Testkonto (Gerät `cloud-pc`) und neues Zweitkonto (Geräte `zweit`, `zweit-2`, nur Testinhalte; Kennung in `werte.auto.tfvars`, Revision `server-00030-5f7`). Bündel veröffentlicht, erneuter Aufruf ohne neue Version; Kontaktzeilen in beide Richtungen angenommen, erneuter Scan und Aktualisieren geprüft. Abgelehnt: fremder Fingerabdruck (Warnung), eigene Zeile, Konto ohne Bündel, Tippfehler, unbekanntes Format. Geräte-Log: Einrichten, Freischalten und Sperren ergeben die Einträge 1–3, Liste und Log stimmen überein; beim Testkonto von vor B3 meldet der Vergleich das Gerät, das im Log fehlt. Gefunden: Die eigene Zeile endete mit Stacktrace (jetzt `KontaktcodeUngueltig`). Abweichungen vom Entwurf unten:
 - **`GeraeteLogAnhaengen(eintrag)` ohne `erwartete_nummer`:** Die Nummer steht
   signiert im Eintrag; der Server liest sie dort und nimmt nur die nächste an
   (sonst `failed_precondition`). Höchstens 1000 Einträge je Konto, Abruf in Seiten
@@ -234,6 +234,67 @@ der Cloud getestet. Abweichungen vom Entwurf unten:
   (das eigene Gerät vorher, ein fremdes danach); `anmelden` veröffentlicht das
   Bündel und trägt das Gerät ein, wenn es fehlt. `kann_xwing` ist dort immer falsch.
 
+**B3b-1 umgesetzt (2026-12-18, develop, noch nicht deployt):** `FreigabeDienst`
+im Server mit Grenzen und Tageskontingenten, Konto löschen für Freigaben; in
+`protokoll` Umschläge (`Umschlaege`), Operationen (`Operationen`), die Verwaltung
+aus dem signierten Log (`Freigabeverwaltung`, E-B3-5) und der Ablauf
+(`Freigaben`); Adapter `ServerFreigaben`; Test-Client `freigabe-*` (nur klassisch).
+Abweichungen und Ergänzungen:
+- **X-Wing als Schnittstelle `XwingVerfahren`:** `protokoll` verpackt und prüft,
+  das Verfahren selbst liefert die App (B3b-2). Die JVM-Tests nehmen dafür HPKE mit
+  P-256 (`ErsatzXwing`), damit eine vertauschte Stufe auffällt.
+- **X-Wing-Feld im Schlüssel-Backup schon in B3b-1** (`person_entpacken_xwing`,
+  Frage 5 (e)): Der Test-Client schreibt es unverändert zurück; erzeugen und lesen
+  kommt mit B3b-2.
+- **Wer einen Umschlag öffnet, prüft ihn am Log:** Er gilt nur, wenn sich damit die
+  erste Operation öffnen lässt, der Absender laut Log Mitglied ist und eine
+  klassische Stufe in einer X-Wing-Freigabe vollständig herabgestuft ist.
+  X-Wing-Umschläge werden zuerst versucht.
+- **Herabstufung:** Nötig sind alle, die beim Antrag Mitglied sind; wer sie
+  beantragt, hat damit zugestimmt. Später Aufgenommene zählen dafür nicht. Gibt es
+  mehrere offene Anträge, zählt jede Zustimmung nur für ihren.
+- **Eine Operation zählt ganz oder gar nicht:** Ist eine ihrer Änderungen nicht
+  erlaubt, gilt keine (der Client zeigt sie als abgelehnt).
+- **Tageskontingent für `BuendelVeroeffentlichen`** (aus B3a nachgeholt): 20 neue
+  Versionen je Konto und Tag.
+
+### B3b im Einzelnen (festgelegt 2026-12-18)
+Aufgeteilt in zwei Teile, damit das Backend für sich fertig, geprüft und deployt ist:
+- **B3b-1 (dieses Repo):** `FreigabeDienst` im Server, Umschlag mit Bindung und
+  Signatur, Operationen, Verwaltung mit Stufe und Herabstufung in `protokoll`,
+  Befehle im Test-Client (nur klassisch), Konto löschen für Freigaben.
+- **B3b-2 (App-Repo):** X-Wing-Verfahren über Tink ab Android 17 mit
+  Laufzeitprüfung, X-Wing-Schlüssel erzeugen und ins Schlüssel-Backup (Frage 5 (d)),
+  Emulator-Job API 37/34, Testvektoren aus Go (`crypto/hpke`).
+
+Festgelegt, wo der Entwurf offen war:
+- **Operationen schon in B3b:** Stufe, Herabstufen und Zustimmen sind Operationen
+  (E-B3-5), und `FreigabeAnlegen` braucht die erste. Das Format kommt darum ganz
+  nach E-B3-6 (auch Nummer, Vorgänger, Uhr und die Inhaltsänderungen aus E-B3-7);
+  B3b prüft Signatur, Freigabe, Absender, Mitgliedschaft und Stufe. Lücken,
+  getrennte Verläufe, Uhr und Mischen prüft B3c.
+- **Konto löschen für Freigaben schon in B3b** (E-B3-9), weil ab jetzt Freigaben
+  entstehen.
+- **Einladung annehmen nur lokal**, wie Ablehnen: Der Server führt kein
+  `angenommen`. Er bräuchte es nicht, und es wäre ein weiteres Metadatum.
+- **Umschläge für bestehende Mitglieder:** neuer Aufruf `UmschlagAblegen`, damit
+  nach einer Herabstufung ein Mitglied mit einem älteren Gerät einen klassischen
+  Umschlag bekommt. Ein Umschlag wird nie ersetzt, nur ergänzt (je Version,
+  Empfänger und Stufe einer).
+- **Nicht-Mitglieder** bekommen bei jeder Freigabe `not_found`, auch wenn es sie
+  gibt; so verrät der Server nicht, welche Freigaben existieren.
+- **Der Server liest den Umschlag** (Freigabe, Version, Empfänger, Absender, Stufe)
+  wie beim Bündel nur, um ihn richtig abzulegen; die Signatur prüfen die Clients.
+- **Grenzen (ID8):** 20 Mitglieder je Freigabe, 100 Freigaben je Konto (auch als
+  Eingeladener), Umschlag 4 KiB, Operation 16 KiB, 10.000 Operationen je Freigabe
+  (bis zu den Snapshots in B4), 1.000 Operationen und 20 neue Freigaben je Konto und
+  Tag, 100 Operationen je Abruf. Ein Reminder mit Checkliste braucht wenige KiB; die
+  Tagesgrenzen erreicht nur ein Fehler oder ein Angriff.
+- **Bekannte Grenze:** Wer eine Konto-ID kennt, kann das Konto ungefragt in
+  Freigaben aufnehmen und so dessen 100 Plätze füllen (bei 20 neuen Freigaben am Tag
+  in fünf Tagen). Abhilfe kommt mit dem Austreten in B3c; bis zur Sicherheitsphase
+  kennen nur Kevins eigene Konten die IDs.
+
 ## Schnittstelle (neu, Entwurf)
 Alle Aufrufe brauchen eine Sitzung von einem **freigeschalteten** Gerät; sonst
 `permission_denied` wie bisher.
@@ -249,31 +310,32 @@ Alle Aufrufe brauchen eine Sitzung von einem **freigeschalteten** Gerät; sonst
 
 `freigaben.proto`, Dienst `FreigabeDienst`:
 - `FreigabeAnlegen(freigabe_id, mitglieder, umschlaege, erste_operation)`:
-  wiederholbar mit gleicher ID und gleichem Inhalt.
+  wiederholbar mit gleicher ID und gleichem Inhalt (Prüfsumme über die Anfrage).
 - `FreigabenAuflisten()`: eigene Freigaben mit letzter Log-Nummer; eine Abfrage
   reicht zum Nachsehen, ob es Neues gibt (S7, ohne Push).
 - `MitgliedHinzufuegen(freigabe_id, konto_id, umschlag, operation)`.
+- `UmschlagAblegen(freigabe_id, umschlag)` (B3b): weiterer Umschlag für ein Mitglied,
+  z. B. klassisch nach einer Herabstufung; ersetzt nie einen vorhandenen.
 - `UmschlaegeHolen(freigabe_id)`: nur die eigenen.
 - `OperationAnhaengen(freigabe_id, operation_id, chiffrat)`: Der Server vergibt die
   nächste Nummer; gleiche `operation_id` gibt die schon vergebene Nummer zurück.
-- `OperationenHolen(freigabe_id, ab, hoechstens)`.
+- `OperationenHolen(freigabe_id, ab)`: höchstens 100 je Abruf (wie das Geräte-Log).
 
-Grenzen (ID8): Größe je Operation und Umschlag, Anzahl Freigaben je Konto,
-Mitglieder je Freigabe, Operationen je Konto und Tag (`kontingent`, neue Arten).
-Werte legt der Implementierungsschritt mit Begründung fest.
+Grenzen (ID8): Werte und Begründung unter „B3b im Einzelnen“; maßgeblich ist
+[freigaben.proto](../proto/avlreminder/v1/freigaben.proto).
 
 ## Daten in Firestore (neu)
 | Sammlung | Inhalt |
 |---|---|
 | `buendel/{konto}` | signiertes Bündel, Version |
 | `geraete_log/{konto}/eintraege/{nummer}` | signierte Einträge (E-B3-2) |
-| `freigaben/{freigabe}` | Mitglieder (Konto-ID, Rolle, angenommen), letzte Nummer, angelegt am |
-| `freigaben/{freigabe}/umschlaege/{version}_{konto}` | Umschlag, Absender |
+| `freigaben/{freigabe}` | Konto-IDs der Mitglieder, letzte Nummer, Prüfsumme der Anlage |
+| `freigaben/{freigabe}/umschlaege/{version}_{konto}_{stufe}` | signierter Umschlag, Version, Empfänger, Absender, Stufe |
 | `freigaben/{freigabe}/log/{nummer}` | Chiffrat, Absender, `operation_id`, Zeitpunkt |
 
-Alles davon und das Zweitkonto kommen in die Checkliste zum Zurücksetzen
-([b2b-entwurf.md](b2b-entwurf.md), Punkt 2), sobald die Namen feststehen
-(`buendel` und `geraete_log` stehen dort seit B3a).
+Umgesetzt in B3b; die Rolle steht nur in den Operationen (der Server braucht sie
+nicht), „angenommen“ gibt es nicht (Annehmen ist lokal). Alles davon steht in der
+Checkliste zum Zurücksetzen ([b2b-entwurf.md](b2b-entwurf.md), Punkt 2).
 
 ## Code
 - **`protokoll`:** Bündel und Fingerabdruck (E-B3-1), Geräte-Log, Kontakt, Freigabe,

@@ -131,9 +131,11 @@ Einzelheiten stehen in den Entwürfen, in git und in den Review-Berichten
 | B1 | Go-Server auf Cloud Run, Google-Login ([b1-entwurf.md](b1-entwurf.md)) | fertig, in der Cloud getestet (2026-11-01) |
 | B2 | Schlüsselmodell, Schlüssel-Backup, Kotlin-Client ([b2-entwurf.md](b2-entwurf.md)) | fertig, in der Cloud getestet (2026-11-02) |
 | B2b | Daten-Backup einer Person: Datensicherung in Cloud Storage, Freischaltung neuer Geräte (E-B2b-13), Tageslimits, Fassungen (R-4), Diagnose-Log ([b2b-entwurf.md](b2b-entwurf.md), [diagnose-entwurf.md](diagnose-entwurf.md)) | Server und Client fertig, zuletzt in der Cloud getestet am 2026-11-10 (Limits, Fassungen, Trennen ab 150 %); App-Einbindung: App-Repo `docs/stand.md` |
-| B3 | Teilen zwischen Personen ([b3-entwurf.md](b3-entwurf.md)) | Entwurf, alle Entscheidungen E-B3-1 bis E-B3-9 bestätigt (2026-12-18); **B3a** (Bündel, Geräte-Log, Kontakte, Server) auf develop, noch nicht deployt und nicht in der Cloud getestet; Vorgaben in [anforderungen.md](anforderungen.md) Kap. 4.6 (B3-1 bis B3-9); X-Wing ab Android 17, darunter klassischer Fallback mit Hinweis (B3-9); gebaut und getestet im Eigenbetrieb mit Kevins Zweitkonto, die Sicherheitsphase erst vor dem ersten echten Teilen |
+| B3 | Teilen zwischen Personen ([b3-entwurf.md](b3-entwurf.md)) | Entwurf, alle Entscheidungen E-B3-1 bis E-B3-9 bestätigt (2026-12-18); **B3a** (Bündel, Geräte-Log, Kontakte, Server) deployt und in der Cloud getestet am 2026-12-18 (Testkonto und Zweitkonto, Einzelheiten im Entwurf); **B3b-1** (Freigaben, Umschläge, Operationen, Herabstufung) auf `develop`; Vorgaben in [anforderungen.md](anforderungen.md) Kap. 4.6 (B3-1 bis B3-9); X-Wing ab Android 17, darunter klassischer Fallback mit Hinweis (B3-9); gebaut und getestet im Eigenbetrieb mit Kevins Zweitkonto, die Sicherheitsphase erst vor dem ersten echten Teilen |
 
-Letzter Deploy: PR #11 am 2026-12-13 (Dependabot #8 und #9: secretmanager, go-oidc,
+Letzter Deploy: PR #13 am 2026-12-18 (B3a: `PersonenDienst`, Geräte-Log), automatisch
+nach grüner CI auf `main`, Revision `server-00029-f72`, Job `aufraeumen` mit demselben
+Image; der neue Dienst lehnt Aufrufe ohne Sitzung ab (401). Davor: PR #11 am 2026-12-13 (Dependabot #8 und #9: secretmanager, go-oidc,
 grpc; Functions-Framework für den Kill-Switch), Revision `server-00028-8wh`; der
 Kill-Switch hatte #8 schon mit dem `tofu apply` unten bekommen. Davor: PR #7 im neuen Repo am 2026-12-13 (Format v2, Dependabot, GO-2026-7052 mit
 x/net 0.64.0 und Go 1.27.5), automatisch nach grüner CI auf `main`, Revision
@@ -183,7 +185,7 @@ bereit; der Job `aufraeumen` hat dasselbe Image, ein Lauf von Hand endete mit
 2. **App-Einbindung** (Schritte 1–5, Wiederherstellen R-1…R-6): App-Repo
    `docs/stand.md`; dort auch die Gerätetests.
 3. **Review-Punkte:** `.review/state.md`, Abschnitt „Offen“.
-4. **B3:** Vorgaben B3-1 bis B3-9 (anforderungen.md Kap. 4.6; B3-9: Umschlag hybrid mit X-Wing, Ziel Post-Quanten/hybrid seit 2026-12-08), offene Fragen in Kap. 10. Entwurf: [b3-entwurf.md](b3-entwurf.md), alle Entscheidungen bestätigt. B3a ist auf develop (Stand der Umsetzung dort); als Nächstes PR nach `main`, Deploy und Cloud-Test mit Kevins Zweitkonto und dem Test-Client, dann B3b.
+4. **B3:** Vorgaben B3-1 bis B3-9 (anforderungen.md Kap. 4.6; B3-9: Umschlag hybrid mit X-Wing, Ziel Post-Quanten/hybrid seit 2026-12-08), offene Fragen in Kap. 10. Entwurf: [b3-entwurf.md](b3-entwurf.md), alle Entscheidungen bestätigt. B3a ist deployt (2026-12-18, PR #13; Stand der Umsetzung dort); in der Cloud getestet mit Testkonto und Zweitkonto (Kennung seit 2026-12-18 in der Freigabeliste, Revision `server-00030-5f7`). **B3b-1** (Freigaben im Server, Umschläge mit Stufe und Bindung, Operationen, Verwaltung mit Herabstufung in `protokoll`, Adapter, Test-Client-Befehle `freigabe-*`) ist auf `develop` (2026-12-18), noch nicht deployt. Als Nächstes PR, Deploy und Cloud-Test von B3b-1, dann B3b-2 im App-Repo (X-Wing ab Android 17, Emulator-Job).
 5. **Vor der Veröffentlichung des App-Repos** (App-Anf. 7.34, 2026-11-14): Zugang nur
    nach Freigabe über Kennungen (ID7) und Kostengrenzen gegen Angriffe (ID8) sind
    **umgesetzt und deployt (2026-11-14, PR #25)**. Freigegeben sind App- und

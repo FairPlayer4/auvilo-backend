@@ -165,6 +165,29 @@ func TestBuendelNurMitHoehererVersion(t *testing.T) {
 	}
 }
 
+// Tageskontingent (ID8): 20 neue Versionen je Konto und Tag; ein anderes
+// Konto und der nächste Tag sind davon frei. Abgelehnte Anfragen zählen nicht.
+func TestBuendelTageslimit(t *testing.T) {
+	ts := neuerTestServer(t)
+	kevin, anna := ts.zweiPersonen(t)
+	// Eine ungültige Anfrage verbraucht nichts.
+	erwarteCode(t, ts.buendelVeroeffentlichen(kevin.sitzung, buendelBytes(t, kevin.kontoID, 0), []byte("s")), connect.CodeInvalidArgument)
+	for v := int64(1); v <= 20; v++ {
+		if err := ts.buendelVeroeffentlichen(kevin.sitzung, buendelBytes(t, kevin.kontoID, v), []byte("s")); err != nil {
+			t.Fatalf("Version %d: %v", v, err)
+		}
+	}
+	erwarteCode(t, ts.buendelVeroeffentlichen(kevin.sitzung, buendelBytes(t, kevin.kontoID, 21), []byte("s")), connect.CodeResourceExhausted)
+	if err := ts.buendelVeroeffentlichen(anna.sitzung, buendelBytes(t, anna.kontoID, 1), []byte("s")); err != nil {
+		t.Errorf("Anna: %v", err)
+	}
+	ts.jetzt = ts.jetzt.AddDate(0, 0, 1)
+	kevin.sitzung = ts.anmelden(t, "google-kevin", kevin.geraet).Sitzung.Token
+	if err := ts.buendelVeroeffentlichen(kevin.sitzung, buendelBytes(t, kevin.kontoID, 21), []byte("s")); err != nil {
+		t.Errorf("am nächsten Tag: %v", err)
+	}
+}
+
 // Die Grenzen aus personen.proto als eigene Zahlen, nicht als Konstanten
 // des Dienstes: Sonst bliebe der Test grün, wenn jemand sie ändert.
 const (

@@ -24,12 +24,15 @@ class Personenbuendel private constructor(
     val kontoId: String,
     val version: Long,
     val schluessel: OeffentlicherPersonenschluessel,
-    /** Ob die Person einen X-Wing-Schlüssel anbietet (Frage 5, E-B3-1). */
-    val kannXwing: Boolean,
+    /** Öffentliches X-Wing-Keyset, wie es im Bündel steht; null = keins (Frage 5, E-B3-1). */
+    internal val verpackenXwing: ByteArray?,
     /** Das Bündel, wie es auf dem Server liegt; zum Ablegen bei den Kontakten. */
     val signiert: Buendel,
 ) {
     val fingerabdruck: Fingerabdruck get() = schluessel.identitaet
+
+    /** Ob die Person einen X-Wing-Schlüssel anbietet. */
+    val kannXwing: Boolean get() = verpackenXwing != null
 
     /**
      * Prüft, ob dieses Bündel ein erlaubter Nachfolger von [bekannt] ist.
@@ -62,18 +65,24 @@ class Personenbuendel private constructor(
         const val MAX_SIGNATUR = 256
 
         /**
-         * Baut das eigene Bündel. X-Wing kommt mit B3b (Adapter in der App),
-         * bis dahin ist `verpacken_xwing` leer.
+         * Baut das eigene Bündel. Den öffentlichen X-Wing-Schlüssel
+         * ([verpackenXwing]) erzeugt die App ab Android 17 (B3b-2); ohne ihn ist
+         * `verpacken_xwing` leer.
          */
-        fun erzeugen(person: Personenschluessel, kontoId: String, version: Long): Personenbuendel {
+        fun erzeugen(
+            person: Personenschluessel,
+            kontoId: String,
+            version: Long,
+            verpackenXwing: ByteArray? = null,
+        ): Personenbuendel {
             require(version >= 1) { "Version $version, erlaubt ab 1" }
-            val inhalt = BuendelInhalt.newBuilder()
+            val builder = BuendelInhalt.newBuilder()
                 .setKontoId(kontoId)
                 .setVersion(version)
                 .setPruefen(ByteString.copyFrom(person.oeffentlich.pruefenBytes()))
                 .setVerpackenKlassisch(ByteString.copyFrom(person.oeffentlich.verpackenBytes()))
-                .build()
-                .toByteString()
+            verpackenXwing?.let { builder.setVerpackenXwing(ByteString.copyFrom(it)) }
+            val inhalt = builder.build().toByteString()
             val buendel = Buendel.newBuilder()
                 .setInhalt(inhalt)
                 .setSignatur(ByteString.copyFrom(person.signieren(Signaturzweck.PERSONENBUENDEL, inhalt.toByteArray())))
@@ -113,7 +122,7 @@ class Personenbuendel private constructor(
                 kontoId = kontoId,
                 version = inhalt.version,
                 schluessel = schluessel,
-                kannXwing = !inhalt.verpackenXwing.isEmpty,
+                verpackenXwing = inhalt.verpackenXwing.takeUnless { it.isEmpty }?.toByteArray(),
                 signiert = buendel,
             )
         }
