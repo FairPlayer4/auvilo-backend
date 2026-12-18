@@ -131,7 +131,7 @@ Einzelheiten stehen in den Entwürfen, in git und in den Review-Berichten
 | B1 | Go-Server auf Cloud Run, Google-Login ([b1-entwurf.md](b1-entwurf.md)) | fertig, in der Cloud getestet (2026-11-01) |
 | B2 | Schlüsselmodell, Schlüssel-Backup, Kotlin-Client ([b2-entwurf.md](b2-entwurf.md)) | fertig, in der Cloud getestet (2026-11-02) |
 | B2b | Daten-Backup einer Person: Datensicherung in Cloud Storage, Freischaltung neuer Geräte (E-B2b-13), Tageslimits, Fassungen (R-4), Diagnose-Log ([b2b-entwurf.md](b2b-entwurf.md), [diagnose-entwurf.md](diagnose-entwurf.md)) | Server und Client fertig, zuletzt in der Cloud getestet am 2026-11-10 (Limits, Fassungen, Trennen ab 150 %); App-Einbindung: App-Repo `docs/stand.md` |
-| B3 | Teilen zwischen Personen | nicht begonnen; Vorgaben in [anforderungen.md](anforderungen.md) Kap. 4.6 (B3-1 bis B3-9); X-Wing ab Android 17, darunter klassischer Fallback mit Hinweis (B3-9); davor die Sicherheitsphase |
+| B3 | Teilen zwischen Personen | nicht begonnen; Vorgaben in [anforderungen.md](anforderungen.md) Kap. 4.6 (B3-1 bis B3-9); X-Wing ab Android 17, darunter klassischer Fallback mit Hinweis (B3-9); gebaut und getestet im Eigenbetrieb mit Kevins Zweitkonto, die Sicherheitsphase erst vor dem ersten echten Teilen |
 
 Letzter Deploy: PR #11 am 2026-12-13 (Dependabot #8 und #9: secretmanager, go-oidc,
 grpc; Functions-Framework für den Kill-Switch), Revision `server-00028-8wh`; der

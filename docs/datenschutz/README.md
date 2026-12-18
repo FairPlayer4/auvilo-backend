@@ -54,7 +54,7 @@ Geprüft: `server/internal/dienst/konto.go`, `server/internal/speicher/firestore
 Reihenfolge nach Fälligkeit. „Kevin“ heißt: nur er kann es (Console, rechtliche
 Angaben, Entscheidung).
 
-**Vor dem ersten Tester bzw. vor B3 (Sicherheitsphase):**
+**Vor dem ersten Tester bzw. vor dem ersten echten Teilen mit einer anderen Person (Sicherheitsphase; B3 selbst wird im Eigenbetrieb gebaut):**
 1. ~~**Cloud Data Processing Addendum** (CDPA) akzeptieren (P3)~~ – erledigt
    2026-11-14 ([vvt.md](vvt.md)). Offen nur: Vertragspartner auf der nächsten Rechnung
    bestätigen.

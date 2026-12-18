@@ -179,6 +179,13 @@ standen in Ausgaben, die Claude gelesen hat. Die Sicherheitsphase beginnt **vor*
 dem ersten dieser Schritte: Teilen mit einer anderen Person (B3, auch Familie),
 erster Tester, Veröffentlichung im Play Store.
 
+**B3 gehört noch zum Eigenbetrieb** (entschieden 2026-12-18): Gebaut und getestet
+wird es mit einem zweiten Google-Konto von Kevin auf seinen eigenen Geräten, nur mit
+Testinhalten; das Konto kommt auf die Liste der Kennungen (ID7). Die
+Sicherheitsphase beginnt erst vor dem ersten echten Teilen mit einer anderen Person.
+Probiert jemand anderes die App aus, auch mit Kevins Zweitkonto, ist das schon eine
+andere Person.
+
 **Vorher fertig** (Sicherheits- und Datenschutzprüfung vom 2026-11-12,
 [anforderungen.md](anforderungen.md) Kap. 11):
 - **Konto löschen** in Server, `protokoll` und App (B1 in Kap. 3.5), auch als Antrag
@@ -207,7 +214,7 @@ erster Tester, Veröffentlichung im Play Store.
   übernommenes Konto über `main` deployen. **Erledigt 2026-11-14:** Passkey für die
   Anmeldung; Authenticator-App und GitHub Mobile bleiben als Reserve (lassen sich
   abphishen, bewusst in Kauf genommen: Inhalte bleiben E2E-verschlüsselt).
-- **Dokumente** vor dem ersten Tester bzw. vor B3: Datenschutzerklärung oder
+- **Dokumente** vor dem ersten Tester bzw. vor dem ersten echten Teilen: Datenschutzerklärung oder
   Testerinformation (P4, P6), Verzeichnis der Verarbeitungstätigkeiten, TOMs,
   DSFA (P7), Google Cloud DPA akzeptiert (P3), Angaben zur Datensicherheit im Play
   Store passend zu A-15.
@@ -225,6 +232,11 @@ gleich danach neu sichern. Checkliste:
 2. **Firestore leeren:** die Sammlungen `konten`, `google_kennungen`, `geraete`,
    `geraete_grabsteine`, `sitzungen`, `backups` und `kontingente`. Mit dem neuen Pfeffer (Punkt 3)
    entstehen ohnehin neue Konto-IDs; die alten Dokumente wären verwaist.
+   **Mit B3 kommen dazu:** alles, was B3 anlegt (Kontakte, öffentliche
+   Personenschlüssel, Freigaben, Umschläge und die geteilten Daten), und das
+   Zweitkonto aus dem Eigenbetrieb samt Kennung in der Liste (ID7). Die genauen
+   Sammlungen trägt B3 hier ein, sobald sie feststehen; Freigabe- und
+   X-Wing-Schlüssel entstehen danach neu.
 3. **Neuer Pfeffer:** Kevin legt allein eine neue Version an, der Server liest fest
    die neue Version (Änderung in `infra/server.tf`, tofu-Test anpassen), die alte
    wird zerstört. Danach die Offline-Kopie im Passwortmanager ersetzen (Ablauf in
