@@ -234,7 +234,7 @@ Geräte-Log und Löschen bei Konto löschen (E-B3-9). Deployt am 2026-12-18 (PR 
   (das eigene Gerät vorher, ein fremdes danach); `anmelden` veröffentlicht das
   Bündel und trägt das Gerät ein, wenn es fehlt. `kann_xwing` ist dort immer falsch.
 
-**B3b-1 umgesetzt (2026-12-18, develop, noch nicht deployt):** `FreigabeDienst`
+**B3b-1 umgesetzt und deployt (2026-12-18, PR #14, `server-00031-hkm`; Cloud-Test offen):** `FreigabeDienst`
 im Server mit Grenzen und Tageskontingenten, Konto löschen für Freigaben; in
 `protokoll` Umschläge (`Umschlaege`), Operationen (`Operationen`), die Verwaltung
 aus dem signierten Log (`Freigabeverwaltung`, E-B3-5) und der Ablauf
