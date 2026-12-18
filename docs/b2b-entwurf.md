@@ -235,8 +235,9 @@ gleich danach neu sichern. Checkliste:
    **Mit B3 kommen dazu:** `buendel` und die Geräte-Logs (Sammlungsgruppe
    `eintraege` unter `geraete_log/{konto}`; die Dokumente `geraete_log/{konto}` selbst
    gibt es nicht, also über die Untersammlung löschen, z. B. `gcloud firestore
-   bulk-delete --collection-ids=buendel,eintraege`), seit B3a. Später Freigaben,
-   Umschläge und die geteilten Daten (B3b/c tragen ihre Sammlungen hier ein), und das
+   bulk-delete --collection-ids=buendel,eintraege`), seit B3a. Seit B3b die Freigaben
+   mit ihren Untersammlungen (`--collection-ids=freigaben,umschlaege,log`). Später die
+   geteilten Daten (B3c trägt seine Sammlungen hier ein), und das
    Zweitkonto aus dem Eigenbetrieb samt Kennung in der Liste (ID7; seit 2026-12-18,
    Kommentar „Zweitkonto“ in `werte.auto.tfvars`, Test-Client-Geräte `zweit` und `zweit-2`). Die Kontakte
    liegen nur auf den Geräten (Test-Client: `kontakte-*.json`, Punkt 4). Freigabe-

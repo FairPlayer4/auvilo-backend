@@ -72,6 +72,58 @@ func (GeraeteLogArt) EnumDescriptor() ([]byte, []int) {
 	return file_avlreminder_v1_signiert_proto_rawDescGZIP(), []int{0}
 }
 
+// Schutzstufe einer Freigabe bzw. eines Umschlags (B3-9, E-B3-5).
+type Stufe int32
+
+const (
+	Stufe_STUFE_UNSPECIFIED Stufe = 0
+	// HPKE mit X25519 (Fallback für Geräte unter Android 17).
+	Stufe_STUFE_KLASSISCH Stufe = 1
+	// HPKE mit X-Wing (hybrid mit ML-KEM-768), ab Android 17.
+	Stufe_STUFE_XWING Stufe = 2
+)
+
+// Enum value maps for Stufe.
+var (
+	Stufe_name = map[int32]string{
+		0: "STUFE_UNSPECIFIED",
+		1: "STUFE_KLASSISCH",
+		2: "STUFE_XWING",
+	}
+	Stufe_value = map[string]int32{
+		"STUFE_UNSPECIFIED": 0,
+		"STUFE_KLASSISCH":   1,
+		"STUFE_XWING":       2,
+	}
+)
+
+func (x Stufe) Enum() *Stufe {
+	p := new(Stufe)
+	*p = x
+	return p
+}
+
+func (x Stufe) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (Stufe) Descriptor() protoreflect.EnumDescriptor {
+	return file_avlreminder_v1_signiert_proto_enumTypes[1].Descriptor()
+}
+
+func (Stufe) Type() protoreflect.EnumType {
+	return &file_avlreminder_v1_signiert_proto_enumTypes[1]
+}
+
+func (x Stufe) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use Stufe.Descriptor instead.
+func (Stufe) EnumDescriptor() ([]byte, []int) {
+	return file_avlreminder_v1_signiert_proto_rawDescGZIP(), []int{1}
+}
+
 // Ein signiertes Bündel. Signiert werden die Bytes von inhalt, so wie sie
 // hier stehen (kein erneutes Serialisieren beim Prüfen).
 type Buendel struct {
@@ -360,6 +412,156 @@ func (x *GeraeteLogInhalt) GetKannXwing() bool {
 	return false
 }
 
+// Ein signierter Umschlag (Etappe B3b, E-B3-4): der Freigabe-Schlüssel für
+// ein Mitglied, mit HPKE für dessen Bündel verpackt. Der Server legt ihn je
+// Freigabe, Version, Empfänger und Stufe ab (freigaben.proto) und liest dafür
+// diese Felder aus inhalt; die Signatur prüfen die Clients.
+type Umschlag struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Serialisiertes UmschlagInhalt.
+	Inhalt []byte `protobuf:"bytes,1,opt,name=inhalt,proto3" json:"inhalt,omitempty"`
+	// Ed25519 (Tink) des Absenders über die UTF-8-Bytes von
+	// "avlreminder/umschlaginhalt/v1\n" + inhalt.
+	Signatur      []byte `protobuf:"bytes,2,opt,name=signatur,proto3" json:"signatur,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Umschlag) Reset() {
+	*x = Umschlag{}
+	mi := &file_avlreminder_v1_signiert_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Umschlag) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Umschlag) ProtoMessage() {}
+
+func (x *Umschlag) ProtoReflect() protoreflect.Message {
+	mi := &file_avlreminder_v1_signiert_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Umschlag.ProtoReflect.Descriptor instead.
+func (*Umschlag) Descriptor() ([]byte, []int) {
+	return file_avlreminder_v1_signiert_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *Umschlag) GetInhalt() []byte {
+	if x != nil {
+		return x.Inhalt
+	}
+	return nil
+}
+
+func (x *Umschlag) GetSignatur() []byte {
+	if x != nil {
+		return x.Signatur
+	}
+	return nil
+}
+
+type UmschlagInhalt struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Freigabe, zu der der Schlüssel gehört (32 Zeichen 0-9a-f).
+	FreigabeId string `protobuf:"bytes,1,opt,name=freigabe_id,json=freigabeId,proto3" json:"freigabe_id,omitempty"`
+	// Version des Freigabe-Schlüssels, ab 1 (in B3 nur 1, Rotation mit B4).
+	SchluesselVersion int32 `protobuf:"varint,2,opt,name=schluessel_version,json=schluesselVersion,proto3" json:"schluessel_version,omitempty"`
+	// Konto-ID des Mitglieds, für das verpackt ist.
+	Empfaenger string `protobuf:"bytes,3,opt,name=empfaenger,proto3" json:"empfaenger,omitempty"`
+	// Konto-ID des Mitglieds, das verpackt und signiert hat.
+	Absender string `protobuf:"bytes,4,opt,name=absender,proto3" json:"absender,omitempty"`
+	// Mit welchem Schlüssel aus dem Bündel des Empfängers verpackt ist.
+	Stufe Stufe `protobuf:"varint,5,opt,name=stufe,proto3,enum=avlreminder.v1.Stufe" json:"stufe,omitempty"`
+	// HPKE-Chiffrat des Freigabe-Schlüssels (Tink-Keyset binär). Info von HPKE:
+	// docs/formate.md, „Umschlag“; sie bindet Freigabe, Version und Empfänger.
+	Chiffrat      []byte `protobuf:"bytes,6,opt,name=chiffrat,proto3" json:"chiffrat,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UmschlagInhalt) Reset() {
+	*x = UmschlagInhalt{}
+	mi := &file_avlreminder_v1_signiert_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UmschlagInhalt) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UmschlagInhalt) ProtoMessage() {}
+
+func (x *UmschlagInhalt) ProtoReflect() protoreflect.Message {
+	mi := &file_avlreminder_v1_signiert_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UmschlagInhalt.ProtoReflect.Descriptor instead.
+func (*UmschlagInhalt) Descriptor() ([]byte, []int) {
+	return file_avlreminder_v1_signiert_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *UmschlagInhalt) GetFreigabeId() string {
+	if x != nil {
+		return x.FreigabeId
+	}
+	return ""
+}
+
+func (x *UmschlagInhalt) GetSchluesselVersion() int32 {
+	if x != nil {
+		return x.SchluesselVersion
+	}
+	return 0
+}
+
+func (x *UmschlagInhalt) GetEmpfaenger() string {
+	if x != nil {
+		return x.Empfaenger
+	}
+	return ""
+}
+
+func (x *UmschlagInhalt) GetAbsender() string {
+	if x != nil {
+		return x.Absender
+	}
+	return ""
+}
+
+func (x *UmschlagInhalt) GetStufe() Stufe {
+	if x != nil {
+		return x.Stufe
+	}
+	return Stufe_STUFE_UNSPECIFIED
+}
+
+func (x *UmschlagInhalt) GetChiffrat() []byte {
+	if x != nil {
+		return x.Chiffrat
+	}
+	return nil
+}
+
 var File_avlreminder_v1_signiert_proto protoreflect.FileDescriptor
 
 const file_avlreminder_v1_signiert_proto_rawDesc = "" +
@@ -386,11 +588,28 @@ const file_avlreminder_v1_signiert_proto_rawDesc = "" +
 	"\tgeraet_id\x18\x04 \x01(\tR\bgeraetId\x12/\n" +
 	"\x03art\x18\x05 \x01(\x0e2\x1d.avlreminder.v1.GeraeteLogArtR\x03art\x12\x1d\n" +
 	"\n" +
-	"kann_xwing\x18\x06 \x01(\bR\tkannXwing*r\n" +
+	"kann_xwing\x18\x06 \x01(\bR\tkannXwing\">\n" +
+	"\bUmschlag\x12\x16\n" +
+	"\x06inhalt\x18\x01 \x01(\fR\x06inhalt\x12\x1a\n" +
+	"\bsignatur\x18\x02 \x01(\fR\bsignatur\"\xe5\x01\n" +
+	"\x0eUmschlagInhalt\x12\x1f\n" +
+	"\vfreigabe_id\x18\x01 \x01(\tR\n" +
+	"freigabeId\x12-\n" +
+	"\x12schluessel_version\x18\x02 \x01(\x05R\x11schluesselVersion\x12\x1e\n" +
+	"\n" +
+	"empfaenger\x18\x03 \x01(\tR\n" +
+	"empfaenger\x12\x1a\n" +
+	"\babsender\x18\x04 \x01(\tR\babsender\x12+\n" +
+	"\x05stufe\x18\x05 \x01(\x0e2\x15.avlreminder.v1.StufeR\x05stufe\x12\x1a\n" +
+	"\bchiffrat\x18\x06 \x01(\fR\bchiffrat*r\n" +
 	"\rGeraeteLogArt\x12\x1f\n" +
 	"\x1bGERAETE_LOG_ART_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eGERAETE_LOG_ART_FREIGESCHALTET\x10\x01\x12\x1c\n" +
-	"\x18GERAETE_LOG_ART_GESPERRT\x10\x02B\xd0\x01\n" +
+	"\x18GERAETE_LOG_ART_GESPERRT\x10\x02*D\n" +
+	"\x05Stufe\x12\x15\n" +
+	"\x11STUFE_UNSPECIFIED\x10\x00\x12\x13\n" +
+	"\x0fSTUFE_KLASSISCH\x10\x01\x12\x0f\n" +
+	"\vSTUFE_XWING\x10\x02B\xd0\x01\n" +
 	"\x12com.avlreminder.v1B\rSigniertProtoP\x01ZRgithub.com/FairPlayer4/avlreminder-backend/server/gen/avlreminder/v1;avlreminderv1\xa2\x02\x03AXX\xaa\x02\x0eAvlreminder.V1\xca\x02\x0eAvlreminder\\V1\xe2\x02\x1aAvlreminder\\V1\\GPBMetadata\xea\x02\x0fAvlreminder::V1b\x06proto3"
 
 var (
@@ -405,22 +624,26 @@ func file_avlreminder_v1_signiert_proto_rawDescGZIP() []byte {
 	return file_avlreminder_v1_signiert_proto_rawDescData
 }
 
-var file_avlreminder_v1_signiert_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_avlreminder_v1_signiert_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_avlreminder_v1_signiert_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
+var file_avlreminder_v1_signiert_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_avlreminder_v1_signiert_proto_goTypes = []any{
 	(GeraeteLogArt)(0),        // 0: avlreminder.v1.GeraeteLogArt
-	(*Buendel)(nil),           // 1: avlreminder.v1.Buendel
-	(*BuendelInhalt)(nil),     // 2: avlreminder.v1.BuendelInhalt
-	(*GeraeteLogEintrag)(nil), // 3: avlreminder.v1.GeraeteLogEintrag
-	(*GeraeteLogInhalt)(nil),  // 4: avlreminder.v1.GeraeteLogInhalt
+	(Stufe)(0),                // 1: avlreminder.v1.Stufe
+	(*Buendel)(nil),           // 2: avlreminder.v1.Buendel
+	(*BuendelInhalt)(nil),     // 3: avlreminder.v1.BuendelInhalt
+	(*GeraeteLogEintrag)(nil), // 4: avlreminder.v1.GeraeteLogEintrag
+	(*GeraeteLogInhalt)(nil),  // 5: avlreminder.v1.GeraeteLogInhalt
+	(*Umschlag)(nil),          // 6: avlreminder.v1.Umschlag
+	(*UmschlagInhalt)(nil),    // 7: avlreminder.v1.UmschlagInhalt
 }
 var file_avlreminder_v1_signiert_proto_depIdxs = []int32{
 	0, // 0: avlreminder.v1.GeraeteLogInhalt.art:type_name -> avlreminder.v1.GeraeteLogArt
-	1, // [1:1] is the sub-list for method output_type
-	1, // [1:1] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	1, // 1: avlreminder.v1.UmschlagInhalt.stufe:type_name -> avlreminder.v1.Stufe
+	2, // [2:2] is the sub-list for method output_type
+	2, // [2:2] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_avlreminder_v1_signiert_proto_init() }
@@ -433,8 +656,8 @@ func file_avlreminder_v1_signiert_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_avlreminder_v1_signiert_proto_rawDesc), len(file_avlreminder_v1_signiert_proto_rawDesc)),
-			NumEnums:      1,
-			NumMessages:   4,
+			NumEnums:      2,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

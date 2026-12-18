@@ -770,6 +770,10 @@ func (f *Firestore) KontoEntfernen(ctx context.Context, kontoID string, jetzt ti
 	if err := f.personenLoeschen(ctx, kontoID); err != nil {
 		return fmt.Errorf("Konto entfernen (%w)", err)
 	}
+	// Aus allen Freigaben austreten (E-B3-9); die Operationen bleiben.
+	if err := f.freigabenVerlassen(ctx, kontoID); err != nil {
+		return fmt.Errorf("Konto entfernen (Freigaben): %w", err)
+	}
 	if _, err := f.c.Collection(sammlungKonten).Doc(kontoID).Delete(ctx); err != nil {
 		return fmt.Errorf("Konto entfernen: %w", err)
 	}

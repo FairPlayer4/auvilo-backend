@@ -1,0 +1,107 @@
+syntax = "proto3";
+
+// Formate, die nur Clients lesen (siehe backup.proto).
+package avlreminder.inhalt.v1;
+
+import "avlreminder/v1/signiert.proto";
+
+option java_multiple_files = true;
+option java_package = "com.avlreminder.protokoll.inhalt.v1";
+
+// Eine Operation in einer Freigabe (Etappe B3, E-B3-6), bevor sie mit dem
+// Freigabe-Schlüssel verschlüsselt wird: erst signieren, dann verschlüsseln.
+// Maßgebliche Beschreibung: docs/formate.md, „Operation“.
+message SignierteOperation {
+  // Serialisiertes OperationInhalt.
+  bytes inhalt = 1;
+  // Ed25519 (Tink) des Absenders über "avlreminder/operation/v1\n" + inhalt.
+  bytes signatur = 2;
+}
+
+message OperationInhalt {
+  // Zufällig (32 Zeichen 0-9a-f), wie NeueOperation.operation_id.
+  string operation_id = 1;
+  string freigabe_id = 2;
+  // Version des Freigabe-Schlüssels, mit dem verschlüsselt ist.
+  int32 schluessel_version = 3;
+  // Konto-ID des Absenders; signiert mit dessen Personenschlüssel.
+  string absender = 4;
+  // Fortlaufend je Absender und Freigabe, ab 1, ohne Lücken (B3-5, geprüft ab
+  // B3c).
+  int64 nummer = 5;
+  // SHA-256 über inhalt der letzten Operation, die der Absender in der
+  // Reihenfolge des Servers kannte; leer bei der ersten (geprüft ab B3c).
+  bytes vorgaenger = 6;
+  // Hybrid Logical Clock (S3, ab B3c).
+  Uhr uhr = 7;
+  // Mindestens eine.
+  repeated Aenderung aenderungen = 8;
+}
+
+message Uhr {
+  // Millisekunden seit 1970 (UTC), nie kleiner als die größte bekannte.
+  int64 millis = 1;
+  // Zählt bei gleichen Millisekunden hoch.
+  int32 zaehler = 2;
+}
+
+message Aenderung {
+  oneof art {
+    // Verwaltung (E-B3-4, E-B3-5).
+    Angelegt angelegt = 1;
+    MitgliedHinzugefuegt mitglied_hinzugefuegt = 2;
+    Herabgestuft herabgestuft = 3;
+    Zugestimmt zugestimmt = 4;
+    // Inhalt (E-B3-7, ab B3c).
+    FeldGesetzt feld_gesetzt = 5;
+    ElementHinzugefuegt element_hinzugefuegt = 6;
+    ElementEntfernt element_entfernt = 7;
+  }
+}
+
+// Nur in der ersten Operation einer Freigabe (Nummer 1 im Log).
+message Angelegt {
+  avlreminder.v1.Stufe stufe = 1;
+  // Alle Mitglieder zu Beginn, der Absender eingeschlossen.
+  repeated Mitglied mitglieder = 2;
+}
+
+message Mitglied {
+  string konto_id = 1;
+  Rolle rolle = 2;
+}
+
+enum Rolle {
+  ROLLE_UNSPECIFIED = 0;
+  // Darf lesen, ändern und einladen (F5); andere Rollen später.
+  ROLLE_MITGLIED = 1;
+}
+
+message MitgliedHinzugefuegt {
+  Mitglied mitglied = 1;
+}
+
+// Eine X-Wing-Freigabe soll klassisch werden dürfen (E-B3-5). Gilt erst, wenn
+// jedes Mitglied zu diesem Zeitpunkt zugestimmt hat.
+message Herabgestuft {}
+
+message Zugestimmt {
+  // operation_id der Operation mit Herabgestuft.
+  string herabstufung = 1;
+}
+
+message FeldGesetzt {
+  string pfad = 1;
+  bytes wert = 2;
+}
+
+message ElementHinzugefuegt {
+  string liste = 1;
+  string element_id = 2;
+  bytes wert = 3;
+}
+
+message ElementEntfernt {
+  string liste = 1;
+  string element_id = 2;
+}

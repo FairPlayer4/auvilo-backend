@@ -101,6 +101,7 @@ func NeuerHandler(k Konfiguration) (http.Handler, error) {
 	geraete := &geraeteDienst{speicher: k.Speicher, frei: frei, jetzt: k.Jetzt}
 	schluessel := &schluesselDienst{speicher: k.Speicher, frei: frei, jetzt: k.Jetzt}
 	personen := &personenDienst{speicher: k.Speicher}
+	freigaben := &freigabenDienst{speicher: k.Speicher, limit: limit}
 	sicherung := &datensicherungDienst{ablage: k.Sicherungen, limit: limit}
 	diag := &diagnoseDienst{ablage: k.Diagnosen, erlaubt: k.DiagnoseErlaubt, kontingente: k.Kontingente, jetzt: k.Jetzt}
 	konto := &kontoDienst{speicher: k.Speicher, loescher: NeuerLoescher(k.Speicher, k.Sicherungen, k.Diagnosen), frei: frei, jetzt: k.Jetzt}
@@ -119,6 +120,7 @@ func NeuerHandler(k Konfiguration) (http.Handler, error) {
 	mux.Handle(avlreminderv1connect.NewSchluesselDienstHandler(schluessel, optionen...))
 	mux.Handle(avlreminderv1connect.NewKontoDienstHandler(konto, optionen...))
 	mux.Handle(avlreminderv1connect.NewPersonenDienstHandler(personen, optionen...))
+	mux.Handle(avlreminderv1connect.NewFreigabeDienstHandler(freigaben, optionen...))
 
 	// Datensicherungen sind bis zu 8 MiB groß: eigene, größere Grenze für die
 	// Anfrage (die spätere Option gilt), dafür nur wenige gleichzeitig. Antworten
@@ -227,6 +229,7 @@ var (
 	_ avlreminderv1connect.GeraeteDienstHandler  = (*geraeteDienst)(nil)
 	_ avlreminderv1connect.KontoDienstHandler    = (*kontoDienst)(nil)
 	_ avlreminderv1connect.PersonenDienstHandler = (*personenDienst)(nil)
+	_ avlreminderv1connect.FreigabeDienstHandler = (*freigabenDienst)(nil)
 )
 
 // Antworten nach außen sind bewusst knapp: Ein Angreifer soll nicht erfahren,

@@ -1,0 +1,161 @@
+syntax = "proto3";
+
+package avlreminder.v1;
+
+import "avlreminder/v1/signiert.proto";
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "com.avlreminder.schnittstelle.v1";
+
+// Freigaben zwischen Personen (Etappe B3b, docs/b3-entwurf.md, E-B3-4 bis
+// E-B3-6). Alle Aufrufe brauchen eine Sitzung von einem freigeschalteten Gerät.
+//
+// Der Server verteilt nur Chiffrate. Er führt die Mitglieder, um den Zugang zu
+// sperren, und vergibt die Reihenfolge im Log. Maßgeblich sind für die Clients
+// die signierten Operationen im Log; der Liste des Servers vertrauen sie nicht.
+//
+// IDs (freigabe_id, operation_id) erzeugt der Client: 128 Bit Zufall als 32
+// Zeichen 0-9a-f. So lassen sich Anlegen und Anhängen gefahrlos wiederholen.
+//
+// Fehlercodes (Connect):
+//   unauthenticated     Sitzung fehlt, ist ungültig oder abgelaufen.
+//   permission_denied   Das Gerät ist nicht freigeschaltet.
+//   invalid_argument    IDs im falschen Format, Größen überschritten (Umschlag
+//                       4 KiB, Operation 16 KiB, Signatur 256 Bytes), Umschlag
+//                       passt nicht zum Aufruf (Freigabe, Absender, Empfänger,
+//                       Version 1, Stufe), Mitglieder doppelt oder ohne das
+//                       eigene Konto, Umschläge fehlen oder sind doppelt;
+//                       OperationenHolen: ab kleiner als 1.
+//   not_found           Die Freigabe gibt es nicht, oder das eigene Konto ist
+//                       nicht Mitglied (beides gleich, damit niemand erfährt,
+//                       welche Freigaben es gibt).
+//   already_exists      FreigabeAnlegen mit vergebener ID und anderem Inhalt;
+//                       OperationAnhaengen mit vergebener operation_id und
+//                       anderem Chiffrat; MitgliedHinzufuegen für ein
+//                       Mitglied; UmschlagAblegen, wenn es diesen Umschlag
+//                       (Version, Empfänger, Stufe) mit anderem Inhalt gibt.
+//   failed_precondition Ein Mitglied hat kein Bündel (PersonenDienst).
+//   resource_exhausted  Anfrage größer als 64 KiB; mehr als 20 Mitglieder; ein
+//                       Konto ist schon in 100 Freigaben; die Freigabe hat
+//                       10.000 Operationen; Tageslimit (20 neue Freigaben,
+//                       1.000 Operationen je Konto).
+//   unavailable         vorübergehend; später wiederholen.
+//   internal            Fehler im Server.
+service FreigabeDienst {
+  // Legt eine Freigabe an: Mitglieder (mit dem eigenen Konto), je Mitglied
+  // ein Umschlag mit Schlüsselversion 1 und die erste Operation (Nummer 1).
+  // Wiederholbar: Gleiche ID mit gleichem Inhalt ist kein Fehler.
+  rpc FreigabeAnlegen(FreigabeAnlegenRequest) returns (FreigabeAnlegenResponse);
+
+  // Alle Freigaben, in denen das eigene Konto Mitglied ist, mit der letzten
+  // Nummer im Log (eine Abfrage reicht zum Nachsehen, S7).
+  rpc FreigabenAuflisten(FreigabenAuflistenRequest) returns (FreigabenAuflistenResponse);
+
+  // Nimmt ein Konto auf: Umschlag für es und die Operation, die das im Log
+  // festhält, in einem Schritt. Liefert die Nummer der Operation.
+  rpc MitgliedHinzufuegen(MitgliedHinzufuegenRequest) returns (MitgliedHinzufuegenResponse);
+
+  // Legt einen weiteren Umschlag für ein Mitglied ab (z. B. klassisch nach
+  // einer Herabstufung, E-B3-5). Ersetzt nie einen vorhandenen; derselbe
+  // noch einmal ist kein Fehler.
+  rpc UmschlagAblegen(UmschlagAblegenRequest) returns (UmschlagAblegenResponse);
+
+  // Die Umschläge der Freigabe für das eigene Konto.
+  rpc UmschlaegeHolen(UmschlaegeHolenRequest) returns (UmschlaegeHolenResponse);
+
+  // Hängt eine Operation an das Log an und liefert ihre Nummer. Gleiche
+  // operation_id mit gleichem Chiffrat liefert die schon vergebene Nummer.
+  rpc OperationAnhaengen(OperationAnhaengenRequest) returns (OperationAnhaengenResponse);
+
+  // Höchstens 100 Operationen ab Nummer ab, aufsteigend. Sind es genau 100,
+  // mit der nächsten Nummer erneut fragen.
+  rpc OperationenHolen(OperationenHolenRequest) returns (OperationenHolenResponse);
+}
+
+// Eine Operation, wie sie der Client schickt: signiert und verschlüsselt
+// (docs/formate.md, „Operation“); der Server sieht nur das Chiffrat.
+message NeueOperation {
+  string operation_id = 1;
+  bytes chiffrat = 2;
+}
+
+// Eine Operation im Log, wie sie der Server liefert.
+message GespeicherteOperation {
+  // Reihenfolge im Log der Freigabe, ab 1, ohne Lücken.
+  int64 nummer = 1;
+  string operation_id = 2;
+  // Konto, dessen Sitzung angehängt hat (der Client prüft es gegen die
+  // Signatur in der Operation).
+  string absender = 3;
+  bytes chiffrat = 4;
+  google.protobuf.Timestamp zeitpunkt = 5;
+}
+
+message FreigabeAnlegenRequest {
+  string freigabe_id = 1;
+  // Konto-IDs, das eigene eingeschlossen.
+  repeated string mitglieder = 2;
+  // Genau einer je Mitglied, Schlüsselversion 1.
+  repeated Umschlag umschlaege = 3;
+  NeueOperation erste_operation = 4;
+}
+
+message FreigabeAnlegenResponse {}
+
+message FreigabenAuflistenRequest {}
+
+message FreigabenAuflistenResponse {
+  repeated FreigabeUebersicht freigaben = 1;
+}
+
+message FreigabeUebersicht {
+  string freigabe_id = 1;
+  // Laut Server; Clients rechnen die Mitglieder aus dem Log nach.
+  repeated string mitglieder = 2;
+  int64 letzte_nummer = 3;
+}
+
+message MitgliedHinzufuegenRequest {
+  string freigabe_id = 1;
+  string konto_id = 2;
+  Umschlag umschlag = 3;
+  NeueOperation operation = 4;
+}
+
+message MitgliedHinzufuegenResponse {
+  int64 nummer = 1;
+}
+
+message UmschlagAblegenRequest {
+  string freigabe_id = 1;
+  Umschlag umschlag = 2;
+}
+
+message UmschlagAblegenResponse {}
+
+message UmschlaegeHolenRequest {
+  string freigabe_id = 1;
+}
+
+message UmschlaegeHolenResponse {
+  repeated Umschlag umschlaege = 1;
+}
+
+message OperationAnhaengenRequest {
+  string freigabe_id = 1;
+  NeueOperation operation = 2;
+}
+
+message OperationAnhaengenResponse {
+  int64 nummer = 1;
+}
+
+message OperationenHolenRequest {
+  string freigabe_id = 1;
+  int64 ab = 2;
+}
+
+message OperationenHolenResponse {
+  repeated GespeicherteOperation operationen = 1;
+}
