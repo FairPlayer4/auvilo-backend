@@ -45,6 +45,11 @@ var richtlinien = map[string]richtlinie{
 	avlreminderv1connect.GeraeteDienstMitWiederherstellungFreischaltenProcedure: nurSitzung,
 	avlreminderv1connect.GeraeteDienstGeraetFreischaltenProcedure:               freigeschaltet,
 	avlreminderv1connect.GeraeteDienstGeraetSperrenProcedure:                    eigeneRegel,
+	avlreminderv1connect.GeraeteDienstGeraeteLogAnhaengenProcedure:              freigeschaltet,
+	avlreminderv1connect.GeraeteDienstGeraeteLogHolenProcedure:                  freigeschaltet,
+
+	avlreminderv1connect.PersonenDienstBuendelVeroeffentlichenProcedure: freigeschaltet,
+	avlreminderv1connect.PersonenDienstBuendelHolenProcedure:            freigeschaltet,
 
 	avlreminderv1connect.SchluesselDienstBackupHolenProcedure:     nurSitzung,
 	avlreminderv1connect.SchluesselDienstBackupLoeschenProcedure:  freigeschaltet,

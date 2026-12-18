@@ -232,11 +232,14 @@ gleich danach neu sichern. Checkliste:
 2. **Firestore leeren:** die Sammlungen `konten`, `google_kennungen`, `geraete`,
    `geraete_grabsteine`, `sitzungen`, `backups` und `kontingente`. Mit dem neuen Pfeffer (Punkt 3)
    entstehen ohnehin neue Konto-IDs; die alten Dokumente wären verwaist.
-   **Mit B3 kommen dazu:** alles, was B3 anlegt (Kontakte, öffentliche
-   Personenschlüssel, Freigaben, Umschläge und die geteilten Daten), und das
-   Zweitkonto aus dem Eigenbetrieb samt Kennung in der Liste (ID7). Die genauen
-   Sammlungen trägt B3 hier ein, sobald sie feststehen; Freigabe- und
-   X-Wing-Schlüssel entstehen danach neu.
+   **Mit B3 kommen dazu:** `buendel` und die Geräte-Logs (Sammlungsgruppe
+   `eintraege` unter `geraete_log/{konto}`; die Dokumente `geraete_log/{konto}` selbst
+   gibt es nicht, also über die Untersammlung löschen, z. B. `gcloud firestore
+   bulk-delete --collection-ids=buendel,eintraege`), seit B3a. Später Freigaben,
+   Umschläge und die geteilten Daten (B3b/c tragen ihre Sammlungen hier ein), und das
+   Zweitkonto aus dem Eigenbetrieb samt Kennung in der Liste (ID7). Die Kontakte
+   liegen nur auf den Geräten (Test-Client: `kontakte-*.json`, Punkt 4). Freigabe-
+   und X-Wing-Schlüssel entstehen danach neu.
 3. **Neuer Pfeffer:** Kevin legt allein eine neue Version an, der Server liest fest
    die neue Version (Änderung in `infra/server.tf`, tofu-Test anpassen), die alte
    wird zerstört. Danach die Offline-Kopie im Passwortmanager ersetzen (Ablauf in

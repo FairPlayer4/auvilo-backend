@@ -209,6 +209,31 @@ Für die DSGVO-Dokumente (VVT, DSFA, Datenschutzerklärung) ist das eine neue
 Verarbeitung „Teilen“; sie kommen vor dem ersten echten Teilen dazu
 ([datenschutz/README.md](datenschutz/README.md)).
 
+## Stand der Umsetzung
+**B3a umgesetzt (2026-12-18, develop):** Bündel und Fingerabdruck (E-B3-1),
+Geräte-Log (E-B3-2), Kontakte im Test-Client (E-B3-3), Server mit `PersonenDienst`,
+Geräte-Log und Löschen bei Konto löschen (E-B3-9). Noch nicht deployt und nicht in
+der Cloud getestet. Abweichungen vom Entwurf unten:
+- **`GeraeteLogAnhaengen(eintrag)` ohne `erwartete_nummer`:** Die Nummer steht
+  signiert im Eintrag; der Server liest sie dort und nimmt nur die nächste an
+  (sonst `failed_precondition`). Höchstens 1000 Einträge je Konto, Abruf in Seiten
+  zu 100.
+- **Geräte-ID statt Fingerabdruck des Geräteschlüssels:** Die Geräte-ID wird schon
+  aus dem Geräteschlüssel abgeleitet und ist damit sein Fingerabdruck; ein zweites
+  Feld hätte nichts geprüft.
+- **`signiert.proto`:** Bündel und Log-Eintrag liegen in einer eigenen Proto-Datei,
+  die `protokoll` erzeugt (ohne Netz); `verbindung` nimmt sie von dort.
+- **Kein Signaturzweck `kontakt/v1`:** Der QR-Code ist nicht signiert (E-B3-3), der
+  Zweck war nie benutzt. Neu: `personenbuendel/v1`, `geraetelog/v1`
+  ([formate.md](formate.md)).
+- **Grenzen:** Bündel bis 4 KiB, Log-Eintrag bis 1 KiB, Signatur bis 256 Bytes. Ein
+  Tageskontingent für `BuendelVeroeffentlichen` gibt es noch nicht (jede Version ist
+  ein Schreibvorgang, nur freigeschaltete Geräte freigegebener Konten, ID7); es kommt
+  mit den Kontingenten von B3b.
+- **Test-Client:** Die Freischaltung schreibt einen Log-Eintrag, die Sperre auch
+  (das eigene Gerät vorher, ein fremdes danach); `anmelden` veröffentlicht das
+  Bündel und trägt das Gerät ein, wenn es fehlt. `kann_xwing` ist dort immer falsch.
+
 ## Schnittstelle (neu, Entwurf)
 Alle Aufrufe brauchen eine Sitzung von einem **freigeschalteten** Gerät; sonst
 `permission_denied` wie bisher.
@@ -219,7 +244,8 @@ Alle Aufrufe brauchen eine Sitzung von einem **freigeschalteten** Gerät; sonst
 - `BuendelHolen(konto_id)`: `not_found`, wenn es keins gibt.
 
 `geraete.proto`, Dienst `GeraeteDienst` (Erweiterung):
-- `GeraeteLogAnhaengen(eintrag, erwartete_nummer)`, `GeraeteLogHolen(ab)`.
+- `GeraeteLogAnhaengen(eintrag)`, `GeraeteLogHolen(ab)` (umgesetzt in B3a, ohne
+  `erwartete_nummer`, siehe oben).
 
 `freigaben.proto`, Dienst `FreigabeDienst`:
 - `FreigabeAnlegen(freigabe_id, mitglieder, umschlaege, erste_operation)`:
@@ -246,7 +272,8 @@ Werte legt der Implementierungsschritt mit Begründung fest.
 | `freigaben/{freigabe}/log/{nummer}` | Chiffrat, Absender, `operation_id`, Zeitpunkt |
 
 Alles davon und das Zweitkonto kommen in die Checkliste zum Zurücksetzen
-([b2b-entwurf.md](b2b-entwurf.md), Punkt 2), sobald die Namen feststehen.
+([b2b-entwurf.md](b2b-entwurf.md), Punkt 2), sobald die Namen feststehen
+(`buendel` und `geraete_log` stehen dort seit B3a).
 
 ## Code
 - **`protokoll`:** Bündel und Fingerabdruck (E-B3-1), Geräte-Log, Kontakt, Freigabe,

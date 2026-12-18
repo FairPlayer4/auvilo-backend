@@ -2,6 +2,7 @@ package com.avlreminder.verbindung
 
 import com.avlreminder.protokoll.inhalt.v1.Backup
 import com.avlreminder.schnittstelle.v1.AnmeldenRequest
+import com.avlreminder.schnittstelle.v1.BuendelInhalt
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -18,6 +19,14 @@ class ModulgrenzeTest {
     fun `Die Formate kommen aus protokoll`() {
         val ort = ort(Backup::class.java)
         assertTrue("/protokoll/" in ort, "Backup geladen aus $ort")
+    }
+
+    @Test
+    fun `Die signierten Werte kommen aus protokoll`() {
+        val ort = ort(BuendelInhalt::class.java)
+        assertTrue("/protokoll/" in ort, "BuendelInhalt geladen aus $ort")
+        val eigene = this::class.java.classLoader.getResources("com/avlreminder/schnittstelle/v1/BuendelInhalt.class").toList()
+        assertFalse(eigene.any { "/verbindung/" in it.toString() }, "BuendelInhalt auch in verbindung: $eigene")
     }
 
     @Test

@@ -1,6 +1,7 @@
 // Test-Client: spielt ein Gerät gegenüber dem Server – echte Google-Anmeldung
 // im Browser, Geräteschlüssel in einer Datei, Schlüssel-Backup (B2),
-// Datensicherung (B2b), Diagnose (docs/diagnose-entwurf.md).
+// Datensicherung (B2b), Diagnose (docs/diagnose-entwurf.md), Kontakte und
+// Geräte-Log (B3a, docs/b3-entwurf.md).
 //
 //   ./gradlew :testclient:run --args="[--server URL] [--geraet NAME] anmelden"
 //
@@ -10,6 +11,19 @@
 package com.avlreminder.testclient
 
 import com.avlreminder.protokoll.AeltereSicherung
+import com.avlreminder.protokoll.BuendelFehlt
+import com.avlreminder.protokoll.BuendelRueckschritt
+import com.avlreminder.protokoll.BuendelUngueltig
+import com.avlreminder.protokoll.BuendelVersionVeraltet
+import com.avlreminder.protokoll.Geraetelog
+import com.avlreminder.protokoll.Kontakte
+import com.avlreminder.protokoll.Kontaktcode
+import com.avlreminder.protokoll.KontaktcodeUngueltig
+import com.avlreminder.protokoll.LogNummerVergeben
+import com.avlreminder.protokoll.LogRueckschritt
+import com.avlreminder.protokoll.LogUngueltig
+import com.avlreminder.protokoll.Personenschluessel
+import com.avlreminder.schnittstelle.v1.GeraeteLogArt
 import com.avlreminder.protokoll.CloudLoeschen
 import com.avlreminder.protokoll.Diagnose
 import com.avlreminder.protokoll.DiagnoseNichtFreigeschaltet
@@ -40,6 +54,8 @@ import com.avlreminder.verbindung.NichtAngemeldet
 import com.avlreminder.verbindung.ServerBackupAblage
 import com.avlreminder.verbindung.ServerDiagnoseAblage
 import com.avlreminder.verbindung.ServerGeraete
+import com.avlreminder.verbindung.ServerGeraeteLog
+import com.avlreminder.verbindung.ServerPersonen
 import com.avlreminder.verbindung.ServerKonto
 import com.avlreminder.verbindung.ServerKontoLoeschen
 import com.avlreminder.verbindung.ServerSicherungsAblage
@@ -85,6 +101,14 @@ private const val HILFE = """Befehle:
                     beantragte Löschung abbrechen (nur freigeschaltetes Gerät)
   diagnose-senden   eine Test-Diagnose ohne Inhalte senden (Konto muss
                     freigeschaltet sein, infra: diagnose_konten)
+  kontakt-zeigen    eigene Kontaktzeile zeigen (Inhalt des QR-Codes, E-B3-3)
+  kontakt-hinzufuegen <zeile>
+                    Kontaktzeile einer anderen Person annehmen; holt ihr Bündel
+                    und prüft es gegen den Fingerabdruck
+  kontakte          Kontakte mit Fingerabdruck und Bündel-Version auflisten
+  kontakt-aktualisieren <konto-id>
+                    Bündel eines Kontakts neu holen und prüfen
+  geraete-log       Geräte-Log prüfen und mit der Geräteliste vergleichen (E-B3-2)
 Schalter:
   --server URL      Adresse des Servers (Standard http://localhost:8080)
   --geraet NAME     simuliertes Gerät (mehrere Namen = mehrere Geräte; Standard pc)
@@ -121,10 +145,17 @@ fun main(args: Array<String>) {
         // Erwartete Meldungen des Sicherungsablaufs (protokoll) ohne Stacktrace.
         if (e is VersionVeraltet || e is AeltereSicherung || e is NeueresSchema || e is SicherungZuGross || e is SicherungTageslimit ||
             e is EntschluesselnFehlgeschlagen || e is DiagnoseTageslimit || e is DiagnoseZuGross ||
-            e is NichtAngemeldet || e is AnmeldungAbgelehnt || e is GeraetGesperrt || e is LoeschungLaeuft
+            e is NichtAngemeldet || e is AnmeldungAbgelehnt || e is GeraetGesperrt || e is LoeschungLaeuft ||
+            e is KontaktcodeUngueltig || e is BuendelFehlt || e is BuendelVersionVeraltet || e is LogNummerVergeben
         ) {
             System.err.println("Fehler: ${e.message}")
             exitProcess(1)
+        }
+        // Prüfungen aus B3, die auf einen manipulierten Server oder eine veränderte
+        // Ablage deuten: deutlich melden, ohne Stacktrace.
+        if (e is BuendelUngueltig || e is BuendelRueckschritt || e is LogUngueltig || e is LogRueckschritt) {
+            System.err.println("WARNUNG, Prüfung fehlgeschlagen: ${e.message}")
+            exitProcess(3)
         }
         // Alles andere ist ein Programmfehler: Stacktrace, und exitProcess, damit
         // die JVM nicht auf die Threads von OkHttp wartet.
@@ -167,6 +198,11 @@ private suspend fun ausfuehren(args: List<String>) {
         rest == listOf("diagnose-senden") -> werkzeug.diagnoseSenden()
         rest == listOf("konto-loeschen") -> werkzeug.kontoLoeschen()
         rest == listOf("konto-loeschen-abbrechen") -> werkzeug.kontoLoeschenAbbrechen()
+        rest == listOf("kontakt-zeigen") -> werkzeug.kontaktZeigen()
+        rest.size == 2 && rest[0] == "kontakt-hinzufuegen" -> werkzeug.kontaktHinzufuegen(rest[1])
+        rest == listOf("kontakte") -> werkzeug.kontakte()
+        rest.size == 2 && rest[0] == "kontakt-aktualisieren" -> werkzeug.kontaktAktualisieren(rest[1])
+        rest == listOf("geraete-log") -> werkzeug.geraeteLog()
         else -> {
             println(HILFE)
             throw Bedienfehler(if (rest.isEmpty()) "Befehl fehlt" else "unbekannter Befehl: ${rest.joinToString(" ")}")
@@ -240,7 +276,35 @@ private class Werkzeug(
             is Eingerichtet.Vorhanden -> println("Schlüssel sind auf diesem Gerät schon eingerichtet.")
         }
         println("Fingerabdruck: ${ergebnis.bund.person.oeffentlich.fingerabdruck()}")
+        // Neu und AusBackup heißen: Das Gerät ist jetzt freigeschaltet.
+        if (ergebnis !is Eingerichtet.Vorhanden || ergebnis.freigeschaltet) {
+            teilenEinrichten(ablage.sitzung(name), ergebnis.bund.person)
+        }
     }
+
+    /**
+     * Nach der Einrichtung (B3a): das eigene Bündel veröffentlichen (E-B3-1) und
+     * dieses Gerät ins Geräte-Log eintragen (E-B3-2); beides nur, wenn es fehlt.
+     * Bestehende Geräte holen so beim ersten Anmelden mit B3 ihren Eintrag nach.
+     */
+    private suspend fun teilenEinrichten(s: GespeicherteSitzung, person: Personenschluessel) {
+        val buendel = Kontakte.eigenesVeroeffentlichen(person, s.kontoId, ServerPersonen(verbindung, s.token))
+        logEintragen(s, person, s.geraetId, GeraeteLogArt.GERAETE_LOG_ART_FREIGESCHALTET)
+        println("Bündel Version ${buendel.version} veröffentlicht, Gerät im Geräte-Log.")
+    }
+
+    /** Trägt [geraetId] ins Geräte-Log ein und merkt sich den neuen Stand. */
+    private suspend fun logEintragen(s: GespeicherteSitzung, person: Personenschluessel, geraetId: String, art: GeraeteLogArt) {
+        // X-Wing kann der Test-Client nicht (B3b); die App trägt es ab Android 17 ein.
+        val log = Geraetelog.eintragen(
+            ServerGeraeteLog(verbindung, s.token), s.kontoId, person, geraetId, art,
+            kannXwing = false, bekannt = ablage.logstand(name, s.kontoId),
+        )
+        ablage.logstandSpeichern(name, s.kontoId, log.stand)
+    }
+
+    private fun person(s: GespeicherteSitzung): Personenschluessel =
+        (ablage.schluessel(name, s.kontoId) ?: throw Bedienfehler("Auf diesem Gerät sind noch keine Schlüssel - zuerst anmelden.")).bund.person
 
     suspend fun erneuern() {
         val anmeldung = anmeldung()
@@ -265,15 +329,93 @@ private class Werkzeug(
 
     suspend fun sperren(geraetId: String) {
         val s = ablage.sitzung(name)
+        val person = ablage.schluessel(name, s.kontoId)?.bund?.person
+        val gesperrt = GeraeteLogArt.GERAETE_LOG_ART_GESPERRT
+        if (geraetId == s.geraetId) {
+            // Erst ins Log: Danach gilt die Sitzung nicht mehr. Ein nicht
+            // freigeschaltetes Gerät darf nicht ins Log, sich aber sperren.
+            if (person != null) {
+                try {
+                    logEintragen(s, person, geraetId, gesperrt)
+                } catch (_: GeraetNichtFreigeschaltet) {
+                    // Es stand ohnehin nicht als freigeschaltet im Log.
+                }
+            }
+            ServerGeraete(verbindung, s.token).sperren(geraetId)
+            return println("Dieses Gerät ist gesperrt (abgemeldet).")
+        }
         ServerGeraete(verbindung, s.token).sperren(geraetId)
-        println(if (geraetId == s.geraetId) "Dieses Gerät ist gesperrt (abgemeldet)." else "Gerät $geraetId gesperrt.")
+        if (person != null) logEintragen(s, person, geraetId, gesperrt)
+        println("Gerät $geraetId gesperrt" + if (person != null) " und im Geräte-Log eingetragen." else ".")
     }
 
     suspend fun freischalten(geraetId: String) {
         val s = ablage.sitzung(name)
         ServerGeraete(verbindung, s.token).freischalten(geraetId)
-        println("Gerät $geraetId freigeschaltet.")
+        // E-B3-2: Das freischaltende Gerät signiert den Eintrag.
+        logEintragen(s, person(s), geraetId, GeraeteLogArt.GERAETE_LOG_ART_FREIGESCHALTET)
+        println("Gerät $geraetId freigeschaltet und im Geräte-Log eingetragen.")
     }
+
+    suspend fun kontaktZeigen() {
+        val s = ablage.sitzung(name)
+        val buendel = Kontakte.eigenesVeroeffentlichen(person(s), s.kontoId, ServerPersonen(verbindung, s.token))
+        println("Kontaktzeile (beim Gegenüber mit \"kontakt-hinzufuegen\" eingeben):")
+        println()
+        println("    ${Kontaktcode(s.kontoId, buendel.fingerabdruck).text}")
+        println()
+        println("Fingerabdruck: ${buendel.fingerabdruck}  (Bündel Version ${buendel.version})")
+    }
+
+    suspend fun kontaktHinzufuegen(zeile: String) {
+        val s = ablage.sitzung(name)
+        val ergebnis = kontakteVon(s).hinzufuegen(Kontaktcode.lesen(zeile))
+        val b = ergebnis.buendel
+        when (ergebnis) {
+            is Kontakte.Hinzugefuegt.Neu -> println("Kontakt ${b.kontoId} aufgenommen.")
+            is Kontakte.Hinzugefuegt.Bekannt -> println("Kontakt ${b.kontoId} war schon bekannt; Bündel geprüft.")
+            is Kontakte.Hinzugefuegt.Ersetzt ->
+                println("Kontakt ${b.kontoId} hat neue Schlüssel (vorher ${ergebnis.alterFingerabdruck}); der neue Scan gilt.")
+        }
+        println("Fingerabdruck: ${b.fingerabdruck}  (Bündel Version ${b.version}${if (b.kannXwing) ", X-Wing" else ", klassisch"})")
+        println("Nicht vergessen: Das Gegenüber muss auch diese Zeile scannen (\"kontakt-zeigen\").")
+    }
+
+    fun kontakte() {
+        val s = ablage.sitzung(name)
+        val alle = Kontakte(s.kontoId, ablage.kontakte(name, s.kontoId), ServerPersonen(verbindung, s.token)).alle()
+        if (alle.isEmpty()) return println("Noch keine Kontakte.")
+        for (b in alle) println("${b.kontoId}  ${b.fingerabdruck}  Version ${b.version}  ${if (b.kannXwing) "X-Wing" else "klassisch"}")
+    }
+
+    suspend fun kontaktAktualisieren(kontoId: String) {
+        val s = ablage.sitzung(name)
+        val b = try {
+            kontakteVon(s).aktualisieren(kontoId)
+        } catch (_: NoSuchElementException) {
+            throw Bedienfehler("Kein Kontakt $kontoId - siehe \"kontakte\".")
+        }
+        println("Kontakt ${b.kontoId}: Bündel Version ${b.version} geprüft.")
+    }
+
+    suspend fun geraeteLog() {
+        val s = ablage.sitzung(name)
+        val log = Geraetelog.holen(ServerGeraeteLog(verbindung, s.token), s.kontoId, person(s).oeffentlich, ablage.logstand(name, s.kontoId))
+        ablage.logstandSpeichern(name, s.kontoId, log.stand)
+        if (log.eintraege.isEmpty()) println("Das Geräte-Log ist leer.")
+        for (e in log.eintraege) {
+            val art = if (e.art == GeraeteLogArt.GERAETE_LOG_ART_FREIGESCHALTET) "freigeschaltet" else "gesperrt"
+            println("${e.nummer}  ${e.geraetId}  $art" + if (e.kannXwing) "  (X-Wing)" else "")
+        }
+        val abweichung = log.abweichungen(ServerGeraete(verbindung, s.token).liste().freigeschaltet)
+        if (abweichung.keine) return println("Geräteliste des Servers und Geräte-Log stimmen überein.")
+        // E-B3-2: Hinweis, aber das Gerät folgt der Liste nicht.
+        for (g in abweichung.nurServer) println("WARNUNG: $g ist laut Server freigeschaltet, steht aber nicht so im Geräte-Log.")
+        for (g in abweichung.nurLog) println("Hinweis: $g steht im Geräte-Log als freigeschaltet, der Server führt es nicht so.")
+    }
+
+    private fun kontakteVon(s: GespeicherteSitzung) =
+        Kontakte(s.kontoId, ablage.kontakte(name, s.kontoId), ServerPersonen(verbindung, s.token))
 
     fun schluessel() {
         val s = ablage.sitzung(name)

@@ -18,12 +18,14 @@ dependencies {
     testRuntimeOnly(libs.junit.launcher)
 }
 
-// Code aus den Formaten, die nur Clients lesen (proto/avlreminder/inhalt).
+// Code aus den Formaten, die nur Clients lesen (proto/avlreminder/inhalt), und den
+// signierten Werten aus der Schnittstelle (v1/signiert.proto): Die signiert und
+// prüft protokoll, ohne Netz; die übrige Schnittstelle erzeugt :verbindung.
 // Das Protobuf-Plugin übernimmt einen include-Filter an srcDir nicht: Es erzeugte
 // sonst auch die Schnittstelle (v1, gehört nach :verbindung), und die App hätte jede Klasse doppelt
 // (D8 bricht ab). Darum kommen nur die ausgewählten Dateien in einen eigenen Ordner.
 val protoAuswahl = tasks.register<Sync>("protoAuswahl") {
-    from("../../proto") { include("avlreminder/inhalt/**") }
+    from("../../proto") { include("avlreminder/inhalt/**", "avlreminder/v1/signiert.proto") }
     into(layout.buildDirectory.dir("proto-auswahl"))
 }
 

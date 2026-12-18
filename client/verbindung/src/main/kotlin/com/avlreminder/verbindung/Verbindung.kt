@@ -37,6 +37,7 @@ import com.avlreminder.schnittstelle.v1.KontoDienstClient
 import com.avlreminder.schnittstelle.v1.KontoLoeschenAbbrechenRequest
 import com.avlreminder.schnittstelle.v1.KontoLoeschenRequest
 import com.avlreminder.schnittstelle.v1.MitWiederherstellungFreischaltenRequest
+import com.avlreminder.schnittstelle.v1.PersonenDienstClient
 import com.avlreminder.schnittstelle.v1.SchluesselDienstClient
 import com.avlreminder.schnittstelle.v1.FassungenAuflistenRequest
 import com.avlreminder.schnittstelle.v1.SicherungHolenRequest
@@ -91,6 +92,7 @@ class Verbindung(server: String, basis: OkHttpClient = standardHttp()) {
     val sicherung = DatensicherungDienstClient(client)
     val diagnose = DiagnoseDienstClient(client)
     val konto = KontoDienstClient(client)
+    val personen = PersonenDienstClient(client)
 
     companion object {
         /**
@@ -216,7 +218,7 @@ class SitzungAbgelehnt(ursache: ConnectException) : Serverfehler(ursache, vomDie
  * (Kill-Switch hat den Dienst gesperrt) bleibt ein Serverfehler; sonst führte
  * die App ein freigeschaltetes Gerät in die Freischaltung.
  */
-private fun Serverfehler.nichtFreigeschaltetOder(): Exception =
+internal fun Serverfehler.nichtFreigeschaltetOder(): Exception =
     if (keineErlaubnis) GeraetNichtFreigeschaltet() else this
 
 /**
@@ -303,6 +305,7 @@ class ServerGeraete(private val verbindung: Verbindung, private val token: suspe
         return Geraeteliste(
             antwort.geraeteList.map { KontoGeraet(it.geraetId, it.gesperrt, it.diesesGeraet) },
             if (antwort.hasLoeschenAb()) antwort.loeschenAb.instant() else null,
+            antwort.geraeteList.filter { it.freigeschaltet && !it.gesperrt }.map { it.geraetId }.toSet(),
         )
     }
 
@@ -320,9 +323,10 @@ class ServerGeraete(private val verbindung: Verbindung, private val token: suspe
 /**
  * Die Geräte des Kontos. [loeschenAb]: Termin einer beantragten Löschung des Kontos
  * (B1), sonst null; die App zeigt ihn an, damit der Besitzer einen fremden Antrag
- * bemerkt und abbricht.
+ * bemerkt und abbricht. [freigeschaltet]: die Geräte, die der Server als
+ * freigeschaltet und nicht gesperrt führt, zum Abgleich mit dem Geräte-Log (E-B3-2).
  */
-data class Geraeteliste(val geraete: List<KontoGeraet>, val loeschenAb: Instant?)
+data class Geraeteliste(val geraete: List<KontoGeraet>, val loeschenAb: Instant?, val freigeschaltet: Set<String>)
 
 /** Ein Zeitpunkt aus einer Antwort. */
 internal fun Timestamp.instant(): Instant = Instant.ofEpochSecond(seconds, nanos.toLong())

@@ -100,6 +100,9 @@ type Backup struct {
 
 // Speicher ist alles, was die Dienste vom Speicher brauchen.
 type Speicher interface {
+	// Bündel und Geräte-Log (B3a), siehe personen.go.
+	Personen
+
 	// Anmelden sucht das Konto zur Kennung (legt es beim ersten Mal an), legt
 	// das Gerät an, falls es neu ist, und stellt die Sitzung aus – alles in
 	// einem Schritt (Transaktion). Von geraet zählen ID, Schluessel und Erstellt;
@@ -247,7 +250,7 @@ type Speicher interface {
 	KontoSperren(ctx context.Context, kontoID string, jetzt time.Time) error
 
 	// KontoEntfernen löscht die Geräte, ihre Grabsteine, übrige Sitzungen, das
-	// Schlüssel-Backup und zuletzt das Konto selbst. Wiederholbar; ein Konto, das es nicht mehr
+	// Schlüssel-Backup, Bündel und Geräte-Log (E-B3-9) und zuletzt das Konto selbst. Wiederholbar; ein Konto, das es nicht mehr
 	// gibt, ist kein Fehler.
 	//
 	// KRITISCH: Nur ein Konto mit erreichtem Termin (sonst ErrNichtFaellig), und
@@ -389,6 +392,22 @@ func neueKontoID() string {
 	// rand.Read liefert seit Go 1.24 nie einen Fehler (bricht notfalls ab).
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+// IstKontoID sagt, ob s das Format hat, das neueKontoID erzeugt: genau 32
+// Zeichen 0-9 und a-f. Konto-IDs aus Anfragen (BuendelHolen) prüft der Dienst
+// damit, bevor sie den Speicher erreichen: Ein Schrägstrich würde in Firestore
+// sonst zu einem anderen Pfad.
+func IstKontoID(s string) bool {
+	if len(s) != 32 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // Entscheidungen, die Arbeitsspeicher und Firestore gleich treffen (E10): Sie

@@ -6,7 +6,6 @@ import com.google.crypto.tink.TinkProtoKeysetFormat
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -90,28 +89,13 @@ class PersonenschluesselTest {
         assertThrows<EntschluesselnFehlgeschlagen> { ben.entpacken(umschlag) }
     }
 
-    // --- Fingerabdruck -----------------------------------------------------
-
-    @Test
-    fun `Fingerabdruck hat 7 Gruppen und ist für dieselbe Person gleich`() {
-        val anna = Personenschluessel.erzeugen()
-        val fp = anna.oeffentlich.fingerabdruck()
-        assertTrue(Regex("([0-9A-HJKMNP-TV-Z]{4}-){6}[0-9A-HJKMNP-TV-Z]{2}").matches(fp), fp)
-        assertEquals(fp, anna.oeffentlich.fingerabdruck())
-    }
-
-    @Test
-    fun `verschiedene Personen haben verschiedene Fingerabdrücke`() {
-        assertNotEquals(Personenschluessel.erzeugen().oeffentlich.fingerabdruck(), Personenschluessel.erzeugen().oeffentlich.fingerabdruck())
-    }
-
     companion object {
         private val daten = "Punkt 3 abgehakt".toByteArray()
 
         @JvmStatic
         fun ungueltigeSignaturen() = listOf(
             Pruefung("lehnt Signatur für einen anderen Zweck ab") { a, sig ->
-                a.oeffentlich.pruefen(Signaturzweck.KONTAKT, daten, sig)
+                a.oeffentlich.pruefen(Signaturzweck.PERSONENBUENDEL, daten, sig)
             },
             Pruefung("lehnt veränderte Daten ab") { a, sig ->
                 a.oeffentlich.pruefen(Signaturzweck.OPERATION, "Punkt 4 abgehakt".toByteArray(), sig)
@@ -127,9 +111,9 @@ class PersonenschluesselTest {
                 Personenschluessel.erzeugen().oeffentlich.pruefen(Signaturzweck.OPERATION, daten, sig)
             },
             Pruefung("lehnt Signatur ab, die mit dem Zweck-Präfix in den Daten erschlichen ist") { a, _ ->
-                // Wer KONTAKT-Daten mit vorangestelltem OPERATION-Präfix signieren lässt,
+                // Wer Bündel-Daten mit vorangestelltem OPERATION-Präfix signieren lässt,
                 // bekommt keine gültige OPERATION-Signatur für die restlichen Bytes.
-                val sig = a.signieren(Signaturzweck.KONTAKT, Signaturzweck.OPERATION.praefix.toByteArray() + daten)
+                val sig = a.signieren(Signaturzweck.PERSONENBUENDEL, Signaturzweck.OPERATION.praefix.toByteArray() + daten)
                 a.oeffentlich.pruefen(Signaturzweck.OPERATION, daten, sig)
             },
         )

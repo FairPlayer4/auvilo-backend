@@ -27,7 +27,12 @@ dependencies {
 // sonst auch die Formate (inhalt, gehören nach :protokoll), und die App hätte jede Klasse doppelt
 // (D8 bricht ab). Darum kommen nur die ausgewählten Dateien in einen eigenen Ordner.
 val protoAuswahl = tasks.register<Sync>("protoAuswahl") {
-    from("../../proto") { include("avlreminder/v1/**") }
+    // signiert.proto erzeugt :protokoll; hier liegt es nur zum Importieren bereit
+    // (aus dem JAR von :protokoll, das die .proto-Dateien mitbringt).
+    from("../../proto") {
+        include("avlreminder/v1/**")
+        exclude("avlreminder/v1/signiert.proto")
+    }
     into(layout.buildDirectory.dir("proto-auswahl"))
 }
 

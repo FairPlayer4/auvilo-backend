@@ -8,9 +8,10 @@ import com.google.crypto.tink.PublicKeySign
 import com.google.crypto.tink.PublicKeyVerify
 import com.google.crypto.tink.TinkProtoKeysetFormat
 import com.google.crypto.tink.hybrid.HpkeParameters
+import com.google.crypto.tink.hybrid.HpkePublicKey
+import com.google.crypto.tink.signature.Ed25519PublicKey
 import com.google.crypto.tink.signature.PredefinedSignatureParameters
 import java.security.GeneralSecurityException
-import java.security.MessageDigest
 
 /**
  * Personenschlüssel (Kap. 4.1): Liegt auf allen eigenen Geräten und besteht aus
@@ -60,7 +61,7 @@ class Personenschluessel private constructor(
     companion object {
         // HPKE (RFC 9180) mit X25519 und ChaCha20-Poly1305, wie Kap. 4.1. TINK =
         // mit Schlüssel-ID vorn im Chiffrat, damit später mehrere Versionen gehen.
-        private val HPKE: HpkeParameters = HpkeParameters.builder()
+        internal val HPKE: HpkeParameters = HpkeParameters.builder()
             .setKemId(HpkeParameters.KemId.DHKEM_X25519_HKDF_SHA256)
             .setKdfId(HpkeParameters.KdfId.HKDF_SHA256)
             .setAeadId(HpkeParameters.AeadId.CHACHA20_POLY1305)
@@ -83,11 +84,34 @@ class Personenschluessel private constructor(
     }
 }
 
-/** Öffentlicher Teil eines Personenschlüssels: verpacken für diese Person, ihre Signaturen prüfen. */
+/**
+ * Öffentlicher Teil eines Personenschlüssels: verpacken für diese Person, ihre Signaturen prüfen.
+ *
+ * KRITISCH: Jedes Keyset enthält genau einen Schlüssel der erwarteten Art. Bei einem
+ * Bündel vom Server prüft das [Personenbuendel.pruefen] mit [ausBytes]; sonst
+ * könnte ein Keyset neben dem echten Schlüssel einen fremden enthalten, der
+ * Fingerabdruck stimmte (er geht über den echten), und die Signatur des fremden
+ * Schlüssels gälte trotzdem.
+ */
 class OeffentlicherPersonenschluessel internal constructor(
     private val verpacken: KeysetHandle,
     private val pruefen: KeysetHandle,
 ) {
+    /**
+     * Die Identität der Person (E-B3-1): Fingerabdruck nur über den
+     * Ed25519-Schlüssel. Kommt später ein Schlüssel zum Verpacken dazu (X-Wing),
+     * bleibt er gleich.
+     */
+    val identitaet: Fingerabdruck by lazy { Fingerabdruck.aus(ed25519(pruefen)) }
+
+    /** Öffentliches Keyset zum Prüfen, wie es im Bündel steht. */
+    internal fun pruefenBytes(): ByteArray =
+        TinkProtoKeysetFormat.serializeKeysetWithoutSecret(pruefen, Tink.konfiguration)
+
+    /** Öffentliches Keyset zum Verpacken (X25519), wie es im Bündel steht. */
+    internal fun verpackenBytes(): ByteArray =
+        TinkProtoKeysetFormat.serializeKeysetWithoutSecret(verpacken, Tink.konfiguration)
+
     /** Verpackt [schluessel] so, dass nur diese Person ihn entpacken kann. */
     fun verpacken(schluessel: SymmetrischerSchluessel): ByteArray =
         verpacken.getPrimitive(Tink.konfiguration, HybridEncrypt::class.java)
@@ -107,17 +131,42 @@ class OeffentlicherPersonenschluessel internal constructor(
         }
 
     /**
-     * Fingerabdruck zum Vergleichen beim Kontakt (B3): SHA-256 über beide
-     * öffentlichen Keysets, die ersten 16 Bytes als Base32 in Vierergruppen.
+     * Fingerabdruck zum Vergleichen beim Kontakt als Text, Base32 in
+     * Vierergruppen ([identitaet]).
      */
-    fun fingerabdruck(): String {
-        val sha = MessageDigest.getInstance("SHA-256")
-        for (teil in listOf(verpacken, pruefen)) {
-            val bytes = TinkProtoKeysetFormat.serializeKeysetWithoutSecret(teil, Tink.konfiguration)
-            // Länge vorweg, damit die Grenze zwischen den Teilen eindeutig ist.
-            sha.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.size).array())
-            sha.update(bytes)
+    fun fingerabdruck(): String = identitaet.text
+
+    companion object {
+        /**
+         * Liest die öffentlichen Keysets aus einem Bündel.
+         *
+         * @throws BuendelUngueltig wenn ein Keyset nicht genau einen Schlüssel der
+         *   erwarteten Art und mit den erwarteten Parametern enthält.
+         */
+        internal fun ausBytes(pruefen: ByteArray, verpacken: ByteArray): OeffentlicherPersonenschluessel {
+            val p = keyset(pruefen, "pruefen")
+            val v = keyset(verpacken, "verpacken")
+            ed25519(p)
+            val hpke = v.getAt(0).key as? HpkePublicKey ?: throw BuendelUngueltig("verpacken ist kein HPKE-Schlüssel")
+            if (hpke.parameters != Personenschluessel.HPKE) throw BuendelUngueltig("verpacken hat andere HPKE-Parameter")
+            return OeffentlicherPersonenschluessel(v, p)
         }
-        return Base32.kodiere(sha.digest().copyOf(16)).chunked(4).joinToString("-")
+
+        private fun keyset(bytes: ByteArray, name: String): KeysetHandle {
+            val k = try {
+                TinkProtoKeysetFormat.parseKeysetWithoutSecret(bytes, Tink.konfiguration)
+            } catch (e: GeneralSecurityException) {
+                throw BuendelUngueltig("$name ist kein öffentliches Keyset", e)
+            }
+            if (k.size() != 1) throw BuendelUngueltig("$name enthält ${k.size()} Schlüssel statt einem")
+            return k
+        }
+
+        /** Der rohe Ed25519-Schlüssel (32 Bytes) des einzigen Schlüssels im Keyset. */
+        private fun ed25519(k: KeysetHandle): ByteArray {
+            if (k.size() != 1) throw BuendelUngueltig("pruefen enthält ${k.size()} Schlüssel statt einem")
+            val schluessel = k.getAt(0).key as? Ed25519PublicKey ?: throw BuendelUngueltig("pruefen ist kein Ed25519-Schlüssel")
+            return schluessel.publicKeyBytes.toByteArray()
+        }
     }
 }

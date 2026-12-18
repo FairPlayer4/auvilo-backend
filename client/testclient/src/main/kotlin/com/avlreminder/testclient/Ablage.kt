@@ -1,6 +1,8 @@
 package com.avlreminder.testclient
 
 import com.avlreminder.protokoll.GemerkteSicherung
+import com.avlreminder.protokoll.KontaktAblage
+import com.avlreminder.protokoll.Logstand
 import com.avlreminder.protokoll.Geraetenachrichten
 import com.avlreminder.protokoll.LokaleAblage
 import com.avlreminder.protokoll.LokalerStand
@@ -61,6 +63,17 @@ private data class GespeicherteSchluessel(
     val offenerFreischaltschluessel: String? = null,
 )
 
+/** Ein Kontakt (E-B3-3): Fingerabdruck aus dem QR-Code und zuletzt geprüftes Bündel (Base64). */
+@Serializable
+private data class GespeicherterKontakt(val kontoId: String, val fingerabdruck: String, val buendel: String)
+
+@Serializable
+private data class GespeicherteKontakte(val kontoId: String, val kontakte: List<GespeicherterKontakt>)
+
+/** Bis wohin das Gerät das Geräte-Log seines Kontos gesehen hat (E-B3-2). */
+@Serializable
+private data class GespeicherterLogstand(val kontoId: String, val nummer: Long, val hash: String)
+
 /** Was ein Gerät sich über die Datensicherung seines Kontos merkt. */
 @Serializable
 private data class GespeicherterStand(val kontoId: String, val zaehler: Long, val version: Long, val gesehen: Long = 0, val abgelehnt: Boolean = false)
@@ -73,6 +86,8 @@ private data class GespeicherterStand(val kontoId: String, val zaehler: Long, va
  *   sitzung-<name>.json       zuletzt erhaltene Sitzung
  *   schluessel-<name>.json    Personen- und Tresorschlüssel, ggf. offenes Backup
  *   stand-<name>.json         Zähler und Version der letzten Datensicherung
+ *   kontakte-<name>.json      Kontakte mit ihren Bündeln (B3)
+ *   logstand-<name>.json      zuletzt gesehener Stand des Geräte-Logs (B3)
  *
  * Mehrere Namen simulieren mehrere Geräte.
  */
@@ -171,6 +186,36 @@ class Ablage(private val ordner: File) {
             schreibe(datei("stand", name, "json"), json.encodeToString(GespeicherterStand(kontoId, stand.zaehler, stand.version, stand.gesehen, stand.abgelehnt)))
     }
 
+    /** Die Kontakte eines Geräts für ein Konto (E-B3-3). */
+    fun kontakte(name: String, kontoId: String): KontaktAblage = object : KontaktAblage {
+        override fun laden(): List<com.avlreminder.protokoll.GespeicherterKontakt> {
+            val datei = datei("kontakte", name, "json")
+            if (!datei.exists()) return emptyList()
+            val k = lies<GespeicherteKontakte>(datei)
+            if (k.kontoId != kontoId) throw Bedienfehler("Gerät \"$name\" hat die Kontakte eines anderen Kontos - anderen Gerätenamen wählen oder $datei löschen.")
+            return k.kontakte.map { com.avlreminder.protokoll.GespeicherterKontakt(it.kontoId, it.fingerabdruck, Base64.getDecoder().decode(it.buendel)) }
+        }
+
+        override fun speichern(kontakte: List<com.avlreminder.protokoll.GespeicherterKontakt>) {
+            val k = GespeicherteKontakte(kontoId, kontakte.map { GespeicherterKontakt(it.kontoId, it.fingerabdruck, Base64.getEncoder().encodeToString(it.buendel)) })
+            schreibe(datei("kontakte", name, "json"), json.encodeToString(k))
+        }
+    }
+
+    /** Der zuletzt gesehene Stand des Geräte-Logs, oder null (E-B3-2). */
+    fun logstand(name: String, kontoId: String): Logstand? {
+        val datei = datei("logstand", name, "json")
+        if (!datei.exists()) return null
+        val l = lies<GespeicherterLogstand>(datei)
+        if (l.kontoId != kontoId) throw Bedienfehler("Gerät \"$name\" hat den Log-Stand eines anderen Kontos - anderen Gerätenamen wählen oder $datei löschen.")
+        return Logstand(l.nummer, l.hash)
+    }
+
+    fun logstandSpeichern(name: String, kontoId: String, stand: Logstand?) {
+        if (stand == null) return
+        schreibe(datei("logstand", name, "json"), json.encodeToString(GespeicherterLogstand(kontoId, stand.nummer, stand.hash)))
+    }
+
     /**
      * Vergisst das Gerät [name] ganz (nach „Konto löschen“): Geräteschlüssel, Sitzung,
      * Schlüssel und Sicherungsstand. Ein späteres Anmelden legt ein neues Gerät an.
@@ -203,7 +248,10 @@ class Ablage(private val ordner: File) {
         val json = Json { prettyPrint = true }
 
         /** Alle Dateien eines Geräts: Art und Endung. */
-        val DATEIEN = listOf("geraet" to "pem", "sitzung" to "json", "schluessel" to "json", "stand" to "json")
+        val DATEIEN = listOf(
+            "geraet" to "pem", "sitzung" to "json", "schluessel" to "json", "stand" to "json",
+            "kontakte" to "json", "logstand" to "json",
+        )
 
         /**
          * Liest eine JSON-Datei der Ablage.
