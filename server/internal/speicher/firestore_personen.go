@@ -168,15 +168,30 @@ func (f *Firestore) personenLoeschen(ctx context.Context, kontoID string) error 
 // XwingSchluesselAblegen erfüllt Speicher.XwingSchluesselAblegen. Create
 // schlägt in Firestore selbst fehl, wenn es das Dokument schon gibt; zwei
 // gleichzeitige Aufrufe schaffen es also nie beide.
+// XwingSchluesselAblegen legt in einer Transaktion an: Erst lesen, dann anlegen.
+// Ein einfaches Create genügte in der Cloud, aber bei gleichzeitigen Geräten
+// bricht der Emulator es mit „Aborted“ ab; RunTransaction wiederholt dann, und
+// der zweite Durchlauf sieht den Schlüssel des schnelleren Geräts.
 func (f *Firestore) XwingSchluesselAblegen(ctx context.Context, kontoID string, chiffrat []byte) error {
-	_, err := f.c.Collection(sammlungXwing).Doc(kontoID).Create(ctx, xwingDok{Chiffrat: chiffrat})
+	ref := f.c.Collection(sammlungXwing).Doc(kontoID)
+	err := f.c.RunTransaction(ctx, func(_ context.Context, tx *firestore.Transaction) error {
+		da, err := gibtEs(tx, ref)
+		if err != nil {
+			return err
+		}
+		// KRITISCH: Nie überschreiben; sonst hätten zwei Geräte verschiedene Schlüssel.
+		if da {
+			return ErrVergeben
+		}
+		return tx.Create(ref, xwingDok{Chiffrat: chiffrat})
+	})
 	if status.Code(err) == codes.AlreadyExists {
-		return ErrVergeben
+		err = ErrVergeben
 	}
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrVergeben) {
 		return fmt.Errorf("X-Wing-Schlüssel ablegen: %w", err)
 	}
-	return nil
+	return err
 }
 
 func (f *Firestore) XwingSchluesselHolen(ctx context.Context, kontoID string) ([]byte, error) {

@@ -11,8 +11,15 @@ lint:
 breaking:
   use:
     - FILE
+    # Ein Feld darf weg, wenn Nummer und Name reserviert sind (B3b-2: Feld 4 im
+    # Schlüssel-Backup, nie gefüllt). Auf der Leitung ist das sicher: Die Nummer
+    # kann nie mit anderer Bedeutung wiederkommen. Nur der erzeugte Code verliert
+    # den Zugriff, und der liegt im Repo und wird mitgebaut.
+    - FIELD_NO_DELETE_UNLESS_NUMBER_RESERVED
+    - FIELD_NO_DELETE_UNLESS_NAME_RESERVED
   # Java-Optionen betreffen nur den erzeugten Code im Repo (client/), nicht
   # das, was über die Leitung geht. Nachgetragen in B2.
   except:
     - FILE_SAME_JAVA_MULTIPLE_FILES
     - FILE_SAME_JAVA_PACKAGE
+    - FIELD_NO_DELETE
