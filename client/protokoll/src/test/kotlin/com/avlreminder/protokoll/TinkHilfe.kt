@@ -49,3 +49,11 @@ internal object TinkHilfe {
 
 internal const val KONTO_ANNA = "0123456789abcdef0123456789abcdef"
 internal const val KONTO_BEN = "fedcba9876543210fedcba9876543210"
+internal const val KONTO_CARL = "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0"
+internal const val FREIGABE = "f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0"
+
+/**
+ * Kontext-Info des alten Umschlags v1 (ohne Bindung): nur noch für den festen
+ * Testvektor in inhalt.json, der damit erzeugt wurde (formate.md, „Umschlag“).
+ */
+internal val UMSCHLAG_V1_INFO = "avlreminder/umschlag/v1\n".toByteArray()

@@ -234,6 +234,30 @@ Geräte-Log und Löschen bei Konto löschen (E-B3-9). Deployt am 2026-12-18 (PR 
   (das eigene Gerät vorher, ein fremdes danach); `anmelden` veröffentlicht das
   Bündel und trägt das Gerät ein, wenn es fehlt. `kann_xwing` ist dort immer falsch.
 
+**B3b-1 umgesetzt (2026-12-18, develop, noch nicht deployt):** `FreigabeDienst`
+im Server mit Grenzen und Tageskontingenten, Konto löschen für Freigaben; in
+`protokoll` Umschläge (`Umschlaege`), Operationen (`Operationen`), die Verwaltung
+aus dem signierten Log (`Freigabeverwaltung`, E-B3-5) und der Ablauf
+(`Freigaben`); Adapter `ServerFreigaben`; Test-Client `freigabe-*` (nur klassisch).
+Abweichungen und Ergänzungen:
+- **X-Wing als Schnittstelle `XwingVerfahren`:** `protokoll` verpackt und prüft,
+  das Verfahren selbst liefert die App (B3b-2). Die JVM-Tests nehmen dafür HPKE mit
+  P-256 (`ErsatzXwing`), damit eine vertauschte Stufe auffällt.
+- **X-Wing-Feld im Schlüssel-Backup schon in B3b-1** (`person_entpacken_xwing`,
+  Frage 5 (e)): Der Test-Client schreibt es unverändert zurück; erzeugen und lesen
+  kommt mit B3b-2.
+- **Wer einen Umschlag öffnet, prüft ihn am Log:** Er gilt nur, wenn sich damit die
+  erste Operation öffnen lässt, der Absender laut Log Mitglied ist und eine
+  klassische Stufe in einer X-Wing-Freigabe vollständig herabgestuft ist.
+  X-Wing-Umschläge werden zuerst versucht.
+- **Herabstufung:** Nötig sind alle, die beim Antrag Mitglied sind; wer sie
+  beantragt, hat damit zugestimmt. Später Aufgenommene zählen dafür nicht. Gibt es
+  mehrere offene Anträge, zählt jede Zustimmung nur für ihren.
+- **Eine Operation zählt ganz oder gar nicht:** Ist eine ihrer Änderungen nicht
+  erlaubt, gilt keine (der Client zeigt sie als abgelehnt).
+- **Tageskontingent für `BuendelVeroeffentlichen`** (aus B3a nachgeholt): 20 neue
+  Versionen je Konto und Tag.
+
 ### B3b im Einzelnen (festgelegt 2026-12-18)
 Aufgeteilt in zwei Teile, damit das Backend für sich fertig, geprüft und deployt ist:
 - **B3b-1 (dieses Repo):** `FreigabeDienst` im Server, Umschlag mit Bindung und

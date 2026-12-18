@@ -38,6 +38,7 @@ import com.avlreminder.schnittstelle.v1.KontoLoeschenAbbrechenRequest
 import com.avlreminder.schnittstelle.v1.KontoLoeschenRequest
 import com.avlreminder.schnittstelle.v1.MitWiederherstellungFreischaltenRequest
 import com.avlreminder.schnittstelle.v1.PersonenDienstClient
+import com.avlreminder.schnittstelle.v1.FreigabeDienstClient
 import com.avlreminder.schnittstelle.v1.SchluesselDienstClient
 import com.avlreminder.schnittstelle.v1.FassungenAuflistenRequest
 import com.avlreminder.schnittstelle.v1.SicherungHolenRequest
@@ -93,6 +94,7 @@ class Verbindung(server: String, basis: OkHttpClient = standardHttp()) {
     val diagnose = DiagnoseDienstClient(client)
     val konto = KontoDienstClient(client)
     val personen = PersonenDienstClient(client)
+    val freigaben = FreigabeDienstClient(client)
 
     companion object {
         /**

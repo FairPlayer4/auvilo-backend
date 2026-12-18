@@ -32,7 +32,10 @@ Tink-Konfiguration: `TinkConfig2026`, ausdrücklich je Aufruf (keine globale Reg
 Format v2 seit 2026-11-23 (SE6, [anforderungen.md](anforderungen.md)): Jeder Schlüssel
 aus dem Wiederherstellungsschlüssel ist per HKDF mit eigenem Label abgeleitet.
 - Klartext: `SchluesselBackup` ([backup.proto](../proto/avlreminder/inhalt/v1/backup.proto)):
-  die drei Keysets mit privatem Teil.
+  die drei Keysets mit privatem Teil, seit B3b dazu wahlweise der private
+  X-Wing-Schlüssel (Feld 4, Frage 5 (e)). Ihn liest nur die App ab Android 17;
+  ältere Geräte und der Test-Client schreiben die Bytes unverändert zurück
+  (`SchluesselbundTest`).
 - Backup-Schlüssel: HKDF-SHA256(Wiederherstellungsschlüssel, Salz leer, info
   `"avlreminder/backupschluessel/v2"`, 32 Bytes).
 - Verschlüsselt: XChaCha20-Poly1305 mit dem Backup-Schlüssel.
@@ -123,6 +126,7 @@ die Formatkennung: Ein neues Format bekommt `…/v2`.
   mit Tink-Präfix).
 - Associated Data: `"avlreminder/operationchiffrat/v1\n" + freigabe_id + "\n" +
   schluessel_version (dezimal)`.
+- Größe: höchstens 16 KiB Chiffrat (Server und Client).
 - Beim Lesen prüft der Client: entschlüsselt mit der Version aus dem Umschlag;
   `operation_id` und Absender wie beim Server angegeben; `freigabe_id` passt;
   Signatur mit dem Bündel des Absenders; der Absender ist zu diesem Zeitpunkt

@@ -33,6 +33,13 @@ const (
 	MaxLogInhalt        = 1 << 10 // 1 KiB
 	MaxSignatur         = 256
 	LogEintraegeJeAbruf = 100
+
+	// BuendelJeTag begrenzt neue Bündel-Versionen je Konto und Tag. Eine neue
+	// Version gibt es nur, wenn sich die Schlüssel ändern (Einrichten, X-Wing
+	// dazu, Rotation); jede ist ein Schreibvorgang (ID8).
+	BuendelJeTag      = 20
+	textBuendelLimit  = "Tageslimit für neue Bündel-Versionen erreicht – morgen wieder"
+	kontingentBuendel = "buendel_veroeffentlichen"
 )
 
 type personenSpeicher interface {
@@ -42,6 +49,7 @@ type personenSpeicher interface {
 
 type personenDienst struct {
 	speicher personenSpeicher
+	limit    tageslimit
 }
 
 func errUngueltig(grund string) error {
@@ -81,6 +89,11 @@ func (d *personenDienst) BuendelVeroeffentlichen(ctx context.Context, req *conne
 	}
 	if inhalt.GetVersion() < 1 {
 		return nil, errUngueltig("Version muss mindestens 1 sein")
+	}
+	// Erst nach den Prüfungen zählen, damit eine kaputte Anfrage kein
+	// Kontingent verbraucht.
+	if err := d.limit.verbrauche(ctx, kontingentBuendel, id.KontoID, BuendelJeTag, textBuendelLimit); err != nil {
+		return nil, err
 	}
 	err = d.speicher.BuendelSpeichern(ctx, id.KontoID, speicher.Buendel{
 		Inhalt:   b.GetInhalt(),

@@ -1,0 +1,270 @@
+package com.avlreminder.protokoll
+
+import com.avlreminder.protokoll.inhalt.v1.Aenderung
+import com.avlreminder.protokoll.inhalt.v1.Angelegt
+import com.avlreminder.protokoll.inhalt.v1.Herabgestuft
+import com.avlreminder.protokoll.inhalt.v1.Mitglied
+import com.avlreminder.protokoll.inhalt.v1.MitgliedHinzugefuegt
+import com.avlreminder.protokoll.inhalt.v1.OperationInhalt
+import com.avlreminder.protokoll.inhalt.v1.Rolle
+import com.avlreminder.protokoll.inhalt.v1.Uhr
+import com.avlreminder.protokoll.inhalt.v1.Zugestimmt
+import com.avlreminder.schnittstelle.v1.Stufe
+import com.avlreminder.schnittstelle.v1.Umschlag
+import com.google.protobuf.ByteString
+import java.security.SecureRandom
+
+/** Die Freigabe gibt es nicht, oder das eigene Konto ist nicht Mitglied (not_found). */
+class FreigabeNichtGefunden(freigabeId: String) : Exception("Freigabe $freigabeId nicht gefunden")
+
+/**
+ * Eine Grenze des Servers ist erreicht (resource_exhausted): Mitglieder,
+ * Freigaben je Konto, Operationen je Freigabe oder Tageslimit (b3-entwurf.md).
+ */
+class FreigabenGrenze : Exception("Grenze für Freigaben erreicht (Mitglieder, Freigaben, Operationen oder Tageslimit)")
+
+/**
+ * Die Freigabe ist X-Wing, und das neue Mitglied (oder dieses Gerät) kann kein
+ * X-Wing: Erst herabstufen und alle zustimmen lassen (E-B3-5).
+ */
+class HerabstufungNoetig(grund: String) : Exception(grund)
+
+/** Eine Operation, wie sie zum Server geht (freigaben.proto, NeueOperation). */
+class NeueOperation(val operationId: String, val chiffrat: ByteArray)
+
+/** Eine Freigabe, wie der Server sie auflistet (freigaben.proto, FreigabeUebersicht). */
+class FreigabeStand(val freigabeId: String, val mitglieder: List<String>, val letzteNummer: Long)
+
+/** Die Freigaben auf dem Server (FreigabeDienst, freigaben.proto). */
+interface FreigabenServer {
+    suspend fun anlegen(freigabeId: String, mitglieder: List<String>, umschlaege: List<Umschlag>, erste: NeueOperation)
+
+    suspend fun auflisten(): List<FreigabeStand>
+
+    /** @return Nummer der Operation. @throws FreigabeNichtGefunden */
+    suspend fun mitgliedHinzufuegen(freigabeId: String, kontoId: String, umschlag: Umschlag, operation: NeueOperation): Long
+
+    /** @throws FreigabeNichtGefunden */
+    suspend fun umschlagAblegen(freigabeId: String, umschlag: Umschlag)
+
+    /** Die Umschläge für das eigene Konto. @throws FreigabeNichtGefunden */
+    suspend fun umschlaegeHolen(freigabeId: String): List<Umschlag>
+
+    /** @return Nummer der Operation. @throws FreigabeNichtGefunden */
+    suspend fun anhaengen(freigabeId: String, operation: NeueOperation): Long
+
+    /** Höchstens 100 Operationen ab Nummer [ab], aufsteigend; leer am Ende. @throws FreigabeNichtGefunden */
+    suspend fun operationenHolen(freigabeId: String, ab: Long): List<ServerOperation>
+}
+
+/** Eine geöffnete Freigabe: Schlüssel, geprüftes Log und daraus der Verwaltungsstand. */
+class GeoeffneteFreigabe internal constructor(
+    val freigabeId: String,
+    val verwaltung: Freigabeverwaltung,
+    /** Alle lesbaren Operationen in der Reihenfolge des Servers. */
+    val operationen: List<GeleseneOperation>,
+    /** Operationen, die sich nicht öffnen ließen (Chiffrat, Signatur, IDs); sie zählen nicht. */
+    val nichtLesbar: List<AbgelehnteOperation>,
+    /** Mit welcher Stufe der eigene Umschlag verpackt war. */
+    val eigeneStufe: Stufe,
+    internal val schluessel: SymmetrischerSchluessel,
+    internal val version: Int,
+)
+
+/**
+ * Abläufe für Freigaben (E-B3-4 bis E-B3-6), für App und Test-Client.
+ *
+ * @param buendelVon geprüfte Bündel der Kontakte (das eigene kennt die Klasse selbst).
+ * @param xwing null auf Geräten ohne X-Wing (unter Android 17, Test-Client).
+ */
+class Freigaben(
+    private val eigenesKonto: String,
+    private val person: Personenschluessel,
+    private val eigenesBuendel: Personenbuendel,
+    private val server: FreigabenServer,
+    buendelVon: (String) -> Personenbuendel?,
+    private val xwing: XwingVerfahren?,
+    private val jetzt: () -> Long = System::currentTimeMillis,
+    private val zufall: SecureRandom = SecureRandom(),
+) {
+    private val buendel: (String) -> Personenbuendel? = { k -> if (k == eigenesKonto) eigenesBuendel else buendelVon(k) }
+
+    /** Ob dieses Gerät X-Wing-Umschläge verpacken und öffnen kann. */
+    val kannXwing: Boolean get() = xwing != null && eigenesBuendel.kannXwing
+
+    suspend fun auflisten(): List<FreigabeStand> = server.auflisten()
+
+    /**
+     * Legt eine Freigabe mit [andere] (ohne das eigene Konto) und [stufe] an.
+     *
+     * @return die neue Freigabe-ID.
+     * @throws HerabstufungNoetig wenn die Stufe X-Wing ist und jemand (auch dieses
+     *   Gerät) kein X-Wing kann.
+     */
+    suspend fun anlegen(andere: List<Personenbuendel>, stufe: Stufe): String {
+        require(stufe == Stufe.STUFE_KLASSISCH || stufe == Stufe.STUFE_XWING) { "Stufe $stufe" }
+        val alle = listOf(eigenesBuendel) + andere.filter { it.kontoId != eigenesKonto }
+        require(alle.map { it.kontoId }.toSet().size == alle.size) { "Mitglied doppelt" }
+        if (stufe == Stufe.STUFE_XWING) {
+            if (!kannXwing) throw HerabstufungNoetig("Dieses Gerät kann kein X-Wing")
+            alle.firstOrNull { !it.kannXwing }?.let { throw HerabstufungNoetig("${it.kontoId} hat keinen X-Wing-Schlüssel") }
+        }
+        val freigabeId = zufallsId()
+        val schluessel = SymmetrischerSchluessel.erzeugen()
+        val umschlaege = alle.map { Umschlaege.verpacken(schluessel, freigabeId, VERSION, it, stufe, person, eigenesKonto, xwing) }
+        val angelegt = Angelegt.newBuilder().setStufe(stufe)
+            .addAllMitglieder(alle.map { Mitglied.newBuilder().setKontoId(it.kontoId).setRolle(Rolle.ROLLE_MITGLIED).build() })
+        val erste = operation(freigabeId, null, listOf(Aenderung.newBuilder().setAngelegt(angelegt).build()), schluessel)
+        server.anlegen(freigabeId, alle.map { it.kontoId }, umschlaege, erste)
+        return freigabeId
+    }
+
+    /**
+     * Holt Umschlag und Log und prüft beides.
+     *
+     * KRITISCH: Ein Umschlag gilt nur, wenn sich damit die erste Operation öffnen
+     * lässt und die Verwaltung ihn erlaubt (Absender Mitglied, klassisch nur nach
+     * Herabstufung). Umschläge mit X-Wing kommen zuerst dran.
+     *
+     * @throws UmschlagUngueltig wenn kein Umschlag passt.
+     */
+    suspend fun oeffnen(freigabeId: String): GeoeffneteFreigabe {
+        val umschlaege = server.umschlaegeHolen(freigabeId)
+            .sortedBy { runCatching { Umschlaege.lesen(it).stufe != Stufe.STUFE_XWING }.getOrDefault(true) }
+        val log = alleOperationen(freigabeId)
+        var letzterFehler: Exception = UmschlagUngueltig("Kein Umschlag für dieses Konto")
+        for (u in umschlaege) {
+            try {
+                val e = Umschlaege.entpacken(u, freigabeId, eigenesKonto, person, buendel, xwing)
+                val gelesen = mutableListOf<GeleseneOperation>()
+                val nichtLesbar = mutableListOf<AbgelehnteOperation>()
+                for (op in log) {
+                    try {
+                        gelesen += Operationen.oeffnen(op, freigabeId, e.version, e.schluessel, buendel)
+                    } catch (f: OperationUngueltig) {
+                        if (op.nummer == 1L) throw UmschlagUngueltig("Erste Operation lässt sich nicht öffnen", f)
+                        nichtLesbar += AbgelehnteOperation(op.nummer, f.message ?: "nicht lesbar")
+                    }
+                }
+                val verwaltung = Freigabeverwaltung.aus(gelesen)
+                verwaltung.pruefeUmschlag(e)
+                return GeoeffneteFreigabe(freigabeId, verwaltung, gelesen, nichtLesbar, e.stufe, e.schluessel, e.version)
+            } catch (f: UmschlagUngueltig) {
+                letzterFehler = f
+            } catch (f: UmschlagNichtErlaubt) {
+                letzterFehler = f
+            } catch (f: FreigabeUngueltig) {
+                letzterFehler = f
+            }
+        }
+        throw letzterFehler
+    }
+
+    /**
+     * Nimmt [neu] in die Freigabe auf: Umschlag (X-Wing, wenn beide Seiten es
+     * können) und Operation `MitgliedHinzugefuegt` in einem Schritt.
+     *
+     * @throws HerabstufungNoetig in einer X-Wing-Freigabe ohne vollständige
+     *   Herabstufung, wenn [neu] oder dieses Gerät kein X-Wing kann.
+     */
+    suspend fun aufnehmen(freigabeId: String, neu: Personenbuendel): Long {
+        val f = oeffnen(freigabeId)
+        require(!f.verwaltung.istMitglied(neu.kontoId)) { "${neu.kontoId} ist schon Mitglied" }
+        val stufe = stufeFuer(f, neu)
+        val umschlag = Umschlaege.verpacken(f.schluessel, freigabeId, f.version, neu, stufe, person, eigenesKonto, xwing)
+        val m = Mitglied.newBuilder().setKontoId(neu.kontoId).setRolle(Rolle.ROLLE_MITGLIED)
+        val op = operation(f, Aenderung.newBuilder().setMitgliedHinzugefuegt(MitgliedHinzugefuegt.newBuilder().setMitglied(m)).build())
+        return server.mitgliedHinzufuegen(freigabeId, neu.kontoId, umschlag, op)
+    }
+
+    /** Beantragt die Herabstufung (E-B3-5). @return ihre operation_id, auf die sich Zustimmungen beziehen. */
+    suspend fun herabstufen(freigabeId: String): String {
+        val f = oeffnen(freigabeId)
+        val op = operation(f, Aenderung.newBuilder().setHerabgestuft(Herabgestuft.getDefaultInstance()).build())
+        server.anhaengen(freigabeId, op)
+        return op.operationId
+    }
+
+    /** Stimmt der Herabstufung [herabstufung] (operation_id) zu. */
+    suspend fun zustimmen(freigabeId: String, herabstufung: String) {
+        val f = oeffnen(freigabeId)
+        require(f.verwaltung.herabstufungen.any { it.operationId == herabstufung }) { "Herabstufung $herabstufung steht nicht im Log" }
+        val op = operation(f, Aenderung.newBuilder().setZugestimmt(Zugestimmt.newBuilder().setHerabstufung(herabstufung)).build())
+        server.anhaengen(freigabeId, op)
+    }
+
+    /**
+     * Legt nach vollständiger Herabstufung einen klassischen Umschlag für das
+     * Mitglied [fuer] ab (z. B. für dessen älteres Gerät).
+     */
+    suspend fun klassischAblegen(freigabeId: String, fuer: Personenbuendel) {
+        val f = oeffnen(freigabeId)
+        require(f.verwaltung.istMitglied(fuer.kontoId)) { "${fuer.kontoId} ist nicht Mitglied" }
+        if (!f.verwaltung.klassischErlaubt) throw HerabstufungNoetig("Die Freigabe ist nicht herabgestuft")
+        server.umschlagAblegen(freigabeId, Umschlaege.verpacken(f.schluessel, freigabeId, f.version, fuer, Stufe.STUFE_KLASSISCH, person, eigenesKonto, xwing))
+    }
+
+    /** Hängt eine Operation mit [aenderung] an (für Inhalte ab B3c und Tests). */
+    suspend fun anhaengen(freigabeId: String, aenderung: Aenderung): Long {
+        val f = oeffnen(freigabeId)
+        return server.anhaengen(freigabeId, operation(f, aenderung))
+    }
+
+    private fun stufeFuer(f: GeoeffneteFreigabe, neu: Personenbuendel): Stufe = when {
+        neu.kannXwing && kannXwing -> Stufe.STUFE_XWING
+        f.verwaltung.klassischErlaubt -> Stufe.STUFE_KLASSISCH
+        else -> throw HerabstufungNoetig(
+            if (!neu.kannXwing) "${neu.kontoId} hat keinen X-Wing-Schlüssel" else "Dieses Gerät kann kein X-Wing",
+        )
+    }
+
+    private suspend fun alleOperationen(freigabeId: String): List<ServerOperation> {
+        val alle = mutableListOf<ServerOperation>()
+        while (true) {
+            val teil = server.operationenHolen(freigabeId, (alle.lastOrNull()?.nummer ?: 0) + 1)
+            if (teil.isEmpty()) return alle
+            alle += teil
+        }
+    }
+
+    private fun operation(f: GeoeffneteFreigabe, aenderung: Aenderung) = operation(f.freigabeId, f, listOf(aenderung), f.schluessel)
+
+    /**
+     * Baut eine Operation nach E-B3-6: Nummer je Absender, Vorgänger = letzte
+     * bekannte Operation, Uhr nie kleiner als die größte bekannte (HLC, S3).
+     */
+    private fun operation(
+        freigabeId: String,
+        f: GeoeffneteFreigabe?,
+        aenderungen: List<Aenderung>,
+        schluessel: SymmetrischerSchluessel,
+    ): NeueOperation {
+        val bekannt = f?.operationen.orEmpty()
+        val groesste = bekannt.map { it.inhalt.uhr }.maxWithOrNull(compareBy<Uhr>({ it.millis }, { it.zaehler }))
+        val millis = jetzt()
+        val uhr = if (groesste == null || millis > groesste.millis) {
+            Uhr.newBuilder().setMillis(millis).setZaehler(0)
+        } else {
+            Uhr.newBuilder().setMillis(groesste.millis).setZaehler(groesste.zaehler + 1)
+        }
+        val inhalt = OperationInhalt.newBuilder()
+            .setOperationId(zufallsId())
+            .setFreigabeId(freigabeId)
+            .setSchluesselVersion(f?.version ?: VERSION)
+            .setAbsender(eigenesKonto)
+            .setNummer(bekannt.count { it.absender == eigenesKonto } + 1L)
+            .setVorgaenger(ByteString.copyFrom(bekannt.lastOrNull()?.hash ?: ByteArray(0)))
+            .setUhr(uhr)
+            .addAllAenderungen(aenderungen)
+            .build()
+        return NeueOperation(inhalt.operationId, Operationen.versiegeln(inhalt, person, schluessel))
+    }
+
+    /** 128 Bit Zufall als 32 Zeichen 0-9a-f (Freigabe- und Operation-IDs). */
+    private fun zufallsId(): String = ByteArray(16).also(zufall::nextBytes).hex()
+
+    private companion object {
+        /** Schlüsselversion; bis zur Rotation (B4) immer 1. */
+        const val VERSION = 1
+    }
+}

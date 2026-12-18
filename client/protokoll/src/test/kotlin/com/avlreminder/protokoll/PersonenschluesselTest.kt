@@ -42,7 +42,7 @@ class PersonenschluesselTest {
     fun `Empfänger entpackt einen für ihn verpackten Schlüssel`() {
         val ben = Personenschluessel.erzeugen()
         val freigabe = SymmetrischerSchluessel.erzeugen()
-        val ausgepackt = ben.entpacken(ben.oeffentlich.verpacken(freigabe))
+        val ausgepackt = ben.entpacken(ben.oeffentlich.verpacken(freigabe, info), info)
         // Gleicher Schlüssel = entschlüsselt, was der Original-Schlüssel verschlüsselt hat.
         val chiffrat = freigabe.verschluesseln(daten, byteArrayOf())
         assertArrayEquals(daten, ausgepackt.entschluesseln(chiffrat, byteArrayOf()))
@@ -57,7 +57,7 @@ class PersonenschluesselTest {
     @MethodSource("ungueltigesEntpacken")
     fun `lehnt Entpacken ab`(fall: Entpacken) {
         val ben = Personenschluessel.erzeugen()
-        val umschlag = ben.oeffentlich.verpacken(SymmetrischerSchluessel.erzeugen())
+        val umschlag = ben.oeffentlich.verpacken(SymmetrischerSchluessel.erzeugen(), info)
         assertThrows<EntschluesselnFehlgeschlagen> { fall.versuch(ben, umschlag) }
     }
 
@@ -71,7 +71,7 @@ class PersonenschluesselTest {
             .publicKeysetHandle
         val fremd = oeffentlich.getPrimitive(Tink.konfiguration, HybridEncrypt::class.java)
             .encrypt(SymmetrischerSchluessel.erzeugen().geheimeBytes(), Zweck.BACKUP.toByteArray())
-        assertThrows<EntschluesselnFehlgeschlagen> { ben.entpacken(fremd) }
+        assertThrows<EntschluesselnFehlgeschlagen> { ben.entpacken(fremd, info) }
     }
 
     // HPKE prüft den Absender nicht: Jeder mit Bens öffentlichem Schlüssel kann einen
@@ -85,12 +85,13 @@ class PersonenschluesselTest {
             .parseKeyset(ben.geheimeBytesEntpacken(), InsecureSecretKeyAccess.get(), Tink.konfiguration)
             .publicKeysetHandle
         val umschlag = oeffentlich.getPrimitive(Tink.konfiguration, HybridEncrypt::class.java)
-            .encrypt(inhalt.toByteArray(), Zweck.UMSCHLAG.toByteArray())
-        assertThrows<EntschluesselnFehlgeschlagen> { ben.entpacken(umschlag) }
+            .encrypt(inhalt.toByteArray(), info)
+        assertThrows<EntschluesselnFehlgeschlagen> { ben.entpacken(umschlag, info) }
     }
 
     companion object {
         private val daten = "Punkt 3 abgehakt".toByteArray()
+        private val info = Umschlaege.info(FREIGABE, 1, KONTO_BEN)
 
         @JvmStatic
         fun ungueltigeSignaturen() = listOf(
@@ -123,12 +124,14 @@ class PersonenschluesselTest {
 
         @JvmStatic
         fun ungueltigesEntpacken() = listOf(
-            Entpacken("lehnt Umschlag für eine andere Person ab") { _, u -> Personenschluessel.erzeugen().entpacken(u) },
-            Entpacken("lehnt veränderten Umschlag ab") { b, u -> b.entpacken(u.kippe(u.size / 2)) },
-            Entpacken("lehnt abgeschnittenen Umschlag ab") { b, u -> b.entpacken(u.copyOf(u.size - 1)) },
-            Entpacken("lehnt leeren Umschlag ab") { b, _ -> b.entpacken(byteArrayOf()) },
+            Entpacken("lehnt Umschlag für eine andere Person ab") { _, u -> Personenschluessel.erzeugen().entpacken(u, info) },
+            // KRITISCH (Review A4): Die Info bindet an Freigabe, Version und Empfänger.
+            Entpacken("lehnt Umschlag mit anderer Info ab") { b, u -> b.entpacken(u, Umschlaege.info(FREIGABE, 1, KONTO_ANNA)) },
+            Entpacken("lehnt veränderten Umschlag ab") { b, u -> b.entpacken(u.kippe(u.size / 2), info) },
+            Entpacken("lehnt abgeschnittenen Umschlag ab") { b, u -> b.entpacken(u.copyOf(u.size - 1), info) },
+            Entpacken("lehnt leeren Umschlag ab") { b, _ -> b.entpacken(byteArrayOf(), info) },
             Entpacken("lehnt ein Chiffrat statt eines Umschlags ab") { b, _ ->
-                b.entpacken(SymmetrischerSchluessel.erzeugen().verschluesseln(daten, byteArrayOf()))
+                b.entpacken(SymmetrischerSchluessel.erzeugen().verschluesseln(daten, byteArrayOf()), info)
             },
         )
     }

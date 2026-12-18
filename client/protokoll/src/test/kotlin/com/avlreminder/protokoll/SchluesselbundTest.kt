@@ -19,8 +19,9 @@ class SchluesselbundTest {
         // Dieselbe Person: gleicher Fingerabdruck, Signaturen gelten, Umschläge gehen auf.
         assertEquals(bund.person.oeffentlich.fingerabdruck(), wieder.person.oeffentlich.fingerabdruck())
         assertTrue(bund.person.oeffentlich.pruefen(Signaturzweck.OPERATION, daten, wieder.person.signieren(Signaturzweck.OPERATION, daten)))
-        val umschlag = bund.person.oeffentlich.verpacken(SymmetrischerSchluessel.erzeugen())
-        wieder.person.entpacken(umschlag)
+        val info = Umschlaege.info(FREIGABE, 1, KONTO)
+        val umschlag = bund.person.oeffentlich.verpacken(SymmetrischerSchluessel.erzeugen(), info)
+        wieder.person.entpacken(umschlag, info)
         // Derselbe Tresor: liest, was vorher verschlüsselt wurde.
         assertArrayEquals(daten, wieder.tresor.entschluesseln(bund.tresor.verschluesseln(daten, byteArrayOf()), byteArrayOf()))
     }
@@ -45,6 +46,26 @@ class SchluesselbundTest {
         assertEquals(fall.gleich, fall.anderer(bund).gleicheSchluessel(bund), "in beide Richtungen")
     }
 
+    // KRITISCH (Frage 5 (e)): Ein älteres Gerät oder der Test-Client kennt
+    // X-Wing nicht, schreibt das Backup aber neu (z. B. nach einem
+    // Tresor-Wechsel). Der X-Wing-Schlüssel muss dabei Byte für Byte erhalten
+    // bleiben, sonst verliert die Person ihn auf allen Geräten.
+    @Test
+    fun `X-Wing-Schlüssel übersteht Backup und lokale Ablage auf der JVM unverändert`() {
+        val xwing = ByteArray(2500).also { java.security.SecureRandom().nextBytes(it) }
+        val bund = Schluesselbund(Personenschluessel.erzeugen(), SymmetrischerSchluessel.erzeugen(), xwing)
+        val ausBackup = Schluesselbund.ausBackup(bund.backupVerschluesseln(wh, KONTO), wh, KONTO)
+        // Ein neues Backup mit neuer Tresor-Version, wie es das ältere Gerät schreibt.
+        val neu = Schluesselbund(ausBackup.person, ausBackup.tresor.neueVersion(), ausBackup.xwing)
+        val wieder = Schluesselbund.ausGeheimenBytes(Schluesselbund.ausBackup(neu.backupVerschluesseln(wh, KONTO), wh, KONTO).geheimeBytes())
+        assertArrayEquals(xwing, wieder.xwing)
+    }
+
+    @Test
+    fun `ohne X-Wing-Schlüssel bleibt das Feld leer`() {
+        assertEquals(null, Schluesselbund.ausGeheimenBytes(Schluesselbund.erzeugen().geheimeBytes()).xwing)
+    }
+
     @Test
     fun `lehnt kaputte lokale Ablage ab`() {
         assertThrows<EntschluesselnFehlgeschlagen> { Schluesselbund.ausGeheimenBytes(byteArrayOf(10, 3, 1, 2, 3)) }
@@ -55,7 +76,8 @@ class SchluesselbundTest {
         // Mit einigen Tresor-Versionen, wie sie nach Schlüsselwechseln entstehen.
         var tresor = SymmetrischerSchluessel.erzeugen()
         repeat(9) { tresor = tresor.neueVersion() }
-        val chiffrat = Schluesselbund(Personenschluessel.erzeugen(), tresor).backupVerschluesseln(wh, KONTO)
+        // Dazu ein X-Wing-Keyset (öffentlicher Schlüssel 1216 Bytes, privater als Seed).
+        val chiffrat = Schluesselbund(Personenschluessel.erzeugen(), tresor, ByteArray(2500)).backupVerschluesseln(wh, KONTO)
         assertTrue(chiffrat.size < 16 * 1024, "Backup hat ${chiffrat.size} Bytes")
     }
 
@@ -84,6 +106,7 @@ class SchluesselbundTest {
             Vergleich("anders mit anderem Personenschlüssel", false) { Schluesselbund(Personenschluessel.erzeugen(), it.tresor) },
             Vergleich("anders mit anderem Tresor", false) { Schluesselbund(it.person, SymmetrischerSchluessel.erzeugen()) },
             Vergleich("anders mit einer Tresor-Version mehr", false) { Schluesselbund(it.person, it.tresor.neueVersion()) },
+            Vergleich("anders mit X-Wing-Schlüssel", false) { Schluesselbund(it.person, it.tresor, byteArrayOf(1, 2, 3)) },
         )
 
         @JvmStatic

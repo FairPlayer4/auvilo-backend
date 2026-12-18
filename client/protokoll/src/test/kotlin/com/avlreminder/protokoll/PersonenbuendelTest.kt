@@ -5,6 +5,7 @@ import com.google.crypto.tink.KeysetHandle
 import com.google.crypto.tink.TinkProtoKeysetFormat
 import com.google.crypto.tink.hybrid.HpkeParameters
 import com.google.protobuf.ByteString
+import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -31,7 +32,8 @@ class PersonenbuendelTest {
         // Was im Bündel steht, verpackt wirklich für Anna.
         val schluessel = SymmetrischerSchluessel.erzeugen()
         val chiffrat = schluessel.verschluesseln(byteArrayOf(1, 2, 3), byteArrayOf())
-        val ausgepackt = anna.entpacken(geprueft.schluessel.verpacken(schluessel))
+        val info = Umschlaege.info(FREIGABE, 1, KONTO_ANNA)
+        val ausgepackt = anna.entpacken(geprueft.schluessel.verpacken(schluessel, info), info)
         assertEquals(listOf<Byte>(1, 2, 3), ausgepackt.entschluesseln(chiffrat, byteArrayOf()).toList())
     }
 
@@ -40,6 +42,16 @@ class PersonenbuendelTest {
         val anna = Personenschluessel.erzeugen()
         val b = TinkHilfe.buendel(TinkHilfe.inhalt(anna, KONTO_ANNA).setVerpackenXwing(ByteString.copyFrom(ByteArray(1216))), anna)
         assertTrue(Personenbuendel.pruefen(b, KONTO_ANNA, anna.oeffentlich.identitaet).kannXwing)
+    }
+
+    @Test
+    fun `erzeugtes Bündel trägt den X-Wing-Schlüssel unverändert`() {
+        val anna = Personenschluessel.erzeugen()
+        val xwing = ByteArray(1216) { it.toByte() }
+        val b = Personenbuendel.erzeugen(anna, KONTO_ANNA, 1, xwing)
+        val geprueft = Personenbuendel.pruefen(b.signiert, KONTO_ANNA, anna.oeffentlich.identitaet)
+        assertTrue(geprueft.kannXwing)
+        assertArrayEquals(xwing, geprueft.verpackenXwing)
     }
 
     @Test

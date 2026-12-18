@@ -36,15 +36,16 @@ class Personenschluessel private constructor(
 
     /**
      * Entpackt einen Schlüssel, den jemand mit [OeffentlicherPersonenschluessel.verpacken]
-     * für diese Person verpackt hat.
+     * und derselben [info] für diese Person verpackt hat (klassisch, X25519).
      *
-     * KRITISCH: Gelingt nur mit dem passenden privaten Schlüssel und unveränderten Bytes.
+     * KRITISCH: Gelingt nur mit dem passenden privaten Schlüssel, unveränderten Bytes
+     * und derselben [info] (Freigabe, Version, Empfänger, [Umschlaege.info]).
      * Sonst [EntschluesselnFehlgeschlagen], auch für einen echten Umschlag ohne Schlüssel
      * darin: HPKE prüft den Absender nicht, bauen kann ihn jeder mit [oeffentlich].
      */
-    fun entpacken(umschlag: ByteArray): SymmetrischerSchluessel = try {
+    fun entpacken(umschlag: ByteArray, info: ByteArray): SymmetrischerSchluessel = try {
         val bytes = entpacken.getPrimitive(Tink.konfiguration, HybridDecrypt::class.java)
-            .decrypt(umschlag, Zweck.UMSCHLAG.toByteArray())
+            .decrypt(umschlag, info)
         SymmetrischerSchluessel.ausGeheimenBytes(bytes)
     } catch (e: GeneralSecurityException) {
         throw EntschluesselnFehlgeschlagen("Umschlag lässt sich nicht entpacken", e)
@@ -112,10 +113,13 @@ class OeffentlicherPersonenschluessel internal constructor(
     internal fun verpackenBytes(): ByteArray =
         TinkProtoKeysetFormat.serializeKeysetWithoutSecret(verpacken, Tink.konfiguration)
 
-    /** Verpackt [schluessel] so, dass nur diese Person ihn entpacken kann. */
-    fun verpacken(schluessel: SymmetrischerSchluessel): ByteArray =
+    /**
+     * Verpackt [schluessel] so, dass nur diese Person ihn entpacken kann, und nur
+     * mit derselben [info] (klassisch, X25519).
+     */
+    fun verpacken(schluessel: SymmetrischerSchluessel, info: ByteArray): ByteArray =
         verpacken.getPrimitive(Tink.konfiguration, HybridEncrypt::class.java)
-            .encrypt(schluessel.geheimeBytes(), Zweck.UMSCHLAG.toByteArray())
+            .encrypt(schluessel.geheimeBytes(), info)
 
     /**
      * KRITISCH: true nur, wenn [signatur] mit dem privaten Gegenstück für genau

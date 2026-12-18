@@ -100,7 +100,7 @@ func NeuerHandler(k Konfiguration) (http.Handler, error) {
 	anmelde := &anmeldeDienst{pruefer: k.Pruefer, speicher: k.Speicher, limit: limit, pfeffer: k.Pfeffer, aussteller: aussteller, freigabe: k.Freigabe, jetzt: k.Jetzt}
 	geraete := &geraeteDienst{speicher: k.Speicher, frei: frei, jetzt: k.Jetzt}
 	schluessel := &schluesselDienst{speicher: k.Speicher, frei: frei, jetzt: k.Jetzt}
-	personen := &personenDienst{speicher: k.Speicher}
+	personen := &personenDienst{speicher: k.Speicher, limit: limit}
 	freigaben := &freigabenDienst{speicher: k.Speicher, limit: limit}
 	sicherung := &datensicherungDienst{ablage: k.Sicherungen, limit: limit}
 	diag := &diagnoseDienst{ablage: k.Diagnosen, erlaubt: k.DiagnoseErlaubt, kontingente: k.Kontingente, jetzt: k.Jetzt}

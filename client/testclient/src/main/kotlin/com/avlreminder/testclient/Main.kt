@@ -1,7 +1,7 @@
 // Test-Client: spielt ein Gerät gegenüber dem Server – echte Google-Anmeldung
 // im Browser, Geräteschlüssel in einer Datei, Schlüssel-Backup (B2),
 // Datensicherung (B2b), Diagnose (docs/diagnose-entwurf.md), Kontakte und
-// Geräte-Log (B3a, docs/b3-entwurf.md).
+// Geräte-Log (B3a, docs/b3-entwurf.md), Freigaben (B3b, nur klassisch).
 //
 //   ./gradlew :testclient:run --args="[--server URL] [--geraet NAME] anmelden"
 //
@@ -15,7 +15,19 @@ import com.avlreminder.protokoll.BuendelFehlt
 import com.avlreminder.protokoll.BuendelRueckschritt
 import com.avlreminder.protokoll.BuendelUngueltig
 import com.avlreminder.protokoll.BuendelVersionVeraltet
+import com.avlreminder.protokoll.FreigabeNichtGefunden
+import com.avlreminder.protokoll.FreigabeUngueltig
+import com.avlreminder.protokoll.Freigaben
+import com.avlreminder.protokoll.FreigabenGrenze
 import com.avlreminder.protokoll.Geraetelog
+import com.avlreminder.protokoll.HerabstufungNoetig
+import com.avlreminder.protokoll.Personenbuendel
+import com.avlreminder.protokoll.UmschlagNichtErlaubt
+import com.avlreminder.protokoll.UmschlagUngueltig
+import com.avlreminder.protokoll.inhalt.v1.Aenderung
+import com.avlreminder.protokoll.inhalt.v1.FeldGesetzt
+import com.avlreminder.schnittstelle.v1.Stufe
+import com.avlreminder.verbindung.ServerFreigaben
 import com.avlreminder.protokoll.Kontakte
 import com.avlreminder.protokoll.Kontaktcode
 import com.avlreminder.protokoll.KontaktcodeUngueltig
@@ -109,6 +121,19 @@ private const val HILFE = """Befehle:
   kontakt-aktualisieren <konto-id>
                     Bündel eines Kontakts neu holen und prüfen
   geraete-log       Geräte-Log prüfen und mit der Geräteliste vergleichen (E-B3-2)
+  freigabe-anlegen <konto-id>...
+                    Freigabe mit diesen Kontakten anlegen (klassisch, der
+                    Test-Client kann kein X-Wing)
+  freigaben         eigene Freigaben auflisten
+  freigabe <id>     Freigabe öffnen und prüfen: Stufe, Mitglieder, Operationen
+  freigabe-aufnehmen <id> <konto-id>
+                    Kontakt in die Freigabe aufnehmen
+  freigabe-schreiben <id> <text>
+                    Testoperation anhängen (Feld „notiz“, nur Testdaten)
+  freigabe-herabstufen <id>
+                    Herabstufung einer X-Wing-Freigabe beantragen (E-B3-5)
+  freigabe-zustimmen <id> <operation-id>
+                    der Herabstufung zustimmen
 Schalter:
   --server URL      Adresse des Servers (Standard http://localhost:8080)
   --geraet NAME     simuliertes Gerät (mehrere Namen = mehrere Geräte; Standard pc)
@@ -146,14 +171,17 @@ fun main(args: Array<String>) {
         if (e is VersionVeraltet || e is AeltereSicherung || e is NeueresSchema || e is SicherungZuGross || e is SicherungTageslimit ||
             e is EntschluesselnFehlgeschlagen || e is DiagnoseTageslimit || e is DiagnoseZuGross ||
             e is NichtAngemeldet || e is AnmeldungAbgelehnt || e is GeraetGesperrt || e is LoeschungLaeuft ||
-            e is KontaktcodeUngueltig || e is BuendelFehlt || e is BuendelVersionVeraltet || e is LogNummerVergeben
+            e is KontaktcodeUngueltig || e is BuendelFehlt || e is BuendelVersionVeraltet || e is LogNummerVergeben ||
+            e is FreigabeNichtGefunden || e is FreigabenGrenze || e is HerabstufungNoetig
         ) {
             System.err.println("Fehler: ${e.message}")
             exitProcess(1)
         }
         // Prüfungen aus B3, die auf einen manipulierten Server oder eine veränderte
         // Ablage deuten: deutlich melden, ohne Stacktrace.
-        if (e is BuendelUngueltig || e is BuendelRueckschritt || e is LogUngueltig || e is LogRueckschritt) {
+        if (e is BuendelUngueltig || e is BuendelRueckschritt || e is LogUngueltig || e is LogRueckschritt ||
+            e is UmschlagUngueltig || e is UmschlagNichtErlaubt || e is FreigabeUngueltig
+        ) {
             System.err.println("WARNUNG, Prüfung fehlgeschlagen: ${e.message}")
             exitProcess(3)
         }
@@ -203,6 +231,13 @@ private suspend fun ausfuehren(args: List<String>) {
         rest == listOf("kontakte") -> werkzeug.kontakte()
         rest.size == 2 && rest[0] == "kontakt-aktualisieren" -> werkzeug.kontaktAktualisieren(rest[1])
         rest == listOf("geraete-log") -> werkzeug.geraeteLog()
+        rest.size >= 2 && rest[0] == "freigabe-anlegen" -> werkzeug.freigabeAnlegen(rest.drop(1))
+        rest == listOf("freigaben") -> werkzeug.freigaben()
+        rest.size == 2 && rest[0] == "freigabe" -> werkzeug.freigabe(rest[1])
+        rest.size == 3 && rest[0] == "freigabe-aufnehmen" -> werkzeug.freigabeAufnehmen(rest[1], rest[2])
+        rest.size >= 3 && rest[0] == "freigabe-schreiben" -> werkzeug.freigabeSchreiben(rest[1], rest.drop(2).joinToString(" "))
+        rest.size == 2 && rest[0] == "freigabe-herabstufen" -> werkzeug.freigabeHerabstufen(rest[1])
+        rest.size == 3 && rest[0] == "freigabe-zustimmen" -> werkzeug.freigabeZustimmen(rest[1], rest[2])
         else -> {
             println(HILFE)
             throw Bedienfehler(if (rest.isEmpty()) "Befehl fehlt" else "unbekannter Befehl: ${rest.joinToString(" ")}")
@@ -416,6 +451,84 @@ private class Werkzeug(
 
     private fun kontakteVon(s: GespeicherteSitzung) =
         Kontakte(s.kontoId, ablage.kontakte(name, s.kontoId), ServerPersonen(verbindung, s.token))
+
+    // --- Freigaben (B3b) ---------------------------------------------------
+
+    /**
+     * Die Freigaben-Abläufe für dieses Gerät. Bündel der anderen kommen nur aus
+     * den Kontakten (geprüft per Fingerabdruck); X-Wing kann der Test-Client nicht.
+     */
+    private suspend fun freigabenVon(s: GespeicherteSitzung): Freigaben {
+        val person = person(s)
+        val eigenes = Kontakte.eigenesVeroeffentlichen(person, s.kontoId, ServerPersonen(verbindung, s.token))
+        val kontakte = kontakteVon(s).alle().associateBy { it.kontoId }
+        return Freigaben(s.kontoId, person, eigenes, ServerFreigaben(verbindung, s.token), kontakte::get, xwing = null)
+    }
+
+    private fun kontakt(s: GespeicherteSitzung, kontoId: String): Personenbuendel =
+        kontakteVon(s).alle().firstOrNull { it.kontoId == kontoId }
+            ?: throw Bedienfehler("Kein Kontakt $kontoId - zuerst \"kontakt-hinzufuegen\".")
+
+    suspend fun freigabeAnlegen(kontoIds: List<String>) {
+        val s = ablage.sitzung(name)
+        val andere = kontoIds.map { kontakt(s, it) }
+        val id = freigabenVon(s).anlegen(andere, Stufe.STUFE_KLASSISCH)
+        println("Freigabe $id angelegt (klassisch) mit ${kontoIds.joinToString()}.")
+    }
+
+    suspend fun freigaben() {
+        val s = ablage.sitzung(name)
+        val alle = ServerFreigaben(verbindung, s.token).auflisten()
+        if (alle.isEmpty()) return println("Noch keine Freigaben.")
+        // Die Liste des Servers ist nicht geprüft; „freigabe <id>“ prüft das Log.
+        for (f in alle) println("${f.freigabeId}  ${f.letzteNummer} Operationen  Mitglieder laut Server: ${f.mitglieder.joinToString()}")
+    }
+
+    suspend fun freigabe(id: String) {
+        val s = ablage.sitzung(name)
+        val f = freigabenVon(s).oeffnen(id)
+        val v = f.verwaltung
+        println("Freigabe $id: ${stufe(v.stufe)}, eigener Umschlag ${stufe(f.eigeneStufe)}")
+        println("Mitglieder (aus dem signierten Log): ${v.mitglieder.joinToString()}")
+        for (op in f.operationen) {
+            val arten = op.inhalt.aenderungenList.joinToString { it.artCase.name.lowercase() }
+            println("  ${op.nummer}  ${op.operationId}  von ${op.absender} (#${op.inhalt.nummer})  $arten")
+        }
+        for (h in v.herabstufungen) {
+            println("Herabstufung ${h.operationId}: " + if (h.vollstaendig) "alle haben zugestimmt" else "es fehlen ${h.fehlt.joinToString()}")
+        }
+        if (v.klassischErlaubt && v.stufe == Stufe.STUFE_XWING) println("Hinweis: Die Freigabe ist herabgestuft, Umschläge auch ohne Post-Quanten-Schutz.")
+        for (a in f.nichtLesbar) println("WARNUNG: Operation ${a.nummer} nicht lesbar: ${a.grund}")
+        for (a in v.abgelehnt) println("WARNUNG: Operation ${a.nummer} abgelehnt: ${a.grund}")
+    }
+
+    suspend fun freigabeAufnehmen(id: String, kontoId: String) {
+        val s = ablage.sitzung(name)
+        val nummer = freigabenVon(s).aufnehmen(id, kontakt(s, kontoId))
+        println("$kontoId in Freigabe $id aufgenommen (Operation $nummer).")
+    }
+
+    suspend fun freigabeSchreiben(id: String, text: String) {
+        val s = ablage.sitzung(name)
+        val aenderung = Aenderung.newBuilder()
+            .setFeldGesetzt(FeldGesetzt.newBuilder().setPfad("notiz").setWert(ByteString.copyFromUtf8(text)))
+            .build()
+        println("Operation ${freigabenVon(s).anhaengen(id, aenderung)} angehängt.")
+    }
+
+    suspend fun freigabeHerabstufen(id: String) {
+        val s = ablage.sitzung(name)
+        val op = freigabenVon(s).herabstufen(id)
+        println("Herabstufung $op beantragt; alle anderen Mitglieder müssen mit \"freigabe-zustimmen $id $op\" zustimmen.")
+    }
+
+    suspend fun freigabeZustimmen(id: String, herabstufung: String) {
+        val s = ablage.sitzung(name)
+        freigabenVon(s).zustimmen(id, herabstufung)
+        println("Der Herabstufung $herabstufung zugestimmt.")
+    }
+
+    private fun stufe(s: Stufe) = if (s == Stufe.STUFE_XWING) "X-Wing" else "klassisch"
 
     fun schluessel() {
         val s = ablage.sitzung(name)

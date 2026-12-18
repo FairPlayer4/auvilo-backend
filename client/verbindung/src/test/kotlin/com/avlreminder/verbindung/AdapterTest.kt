@@ -1,6 +1,25 @@
 package com.avlreminder.verbindung
 
 import com.avlreminder.protokoll.BuendelVersionVeraltet
+import com.avlreminder.protokoll.FreigabeNichtGefunden
+import com.avlreminder.protokoll.FreigabenGrenze
+import com.avlreminder.protokoll.NeueOperation
+import com.avlreminder.schnittstelle.v1.FreigabeAnlegenRequest
+import com.avlreminder.schnittstelle.v1.FreigabeAnlegenResponse
+import com.avlreminder.schnittstelle.v1.FreigabeUebersicht
+import com.avlreminder.schnittstelle.v1.FreigabenAuflistenResponse
+import com.avlreminder.schnittstelle.v1.GespeicherteOperation
+import com.avlreminder.schnittstelle.v1.MitgliedHinzufuegenRequest
+import com.avlreminder.schnittstelle.v1.MitgliedHinzufuegenResponse
+import com.avlreminder.schnittstelle.v1.OperationAnhaengenRequest
+import com.avlreminder.schnittstelle.v1.OperationAnhaengenResponse
+import com.avlreminder.schnittstelle.v1.OperationenHolenRequest
+import com.avlreminder.schnittstelle.v1.OperationenHolenResponse
+import com.avlreminder.schnittstelle.v1.UmschlaegeHolenRequest
+import com.avlreminder.schnittstelle.v1.UmschlaegeHolenResponse
+import com.avlreminder.schnittstelle.v1.Umschlag
+import com.avlreminder.schnittstelle.v1.UmschlagAblegenRequest
+import com.avlreminder.schnittstelle.v1.UmschlagAblegenResponse
 import com.avlreminder.protokoll.Datensicherung
 import com.avlreminder.protokoll.DiagnoseNichtFreigeschaltet
 import com.avlreminder.protokoll.DiagnoseTageslimit
@@ -517,6 +536,84 @@ class AdapterTest {
         assertEquals(7, GeraeteLogHolenRequest.parseFrom(a.inhalt).ab)
     }
 
+    // --- Freigaben (B3b) ----------------------------------------------------
+
+    @Test
+    fun `legt eine Freigabe an`() {
+        antwort = Antwort.Ok(FreigabeAnlegenResponse.getDefaultInstance())
+        runBlocking { freigaben(verbindung()).anlegen(FREIGABE_ID, listOf("a", "b"), listOf(UMSCHLAG, UMSCHLAG), NEUE_OPERATION) }
+        val a = anfragen.single()
+        assertEquals("/avlreminder.v1.FreigabeDienst/FreigabeAnlegen", a.pfad)
+        assertEquals("Bearer $TOKEN", a.autorisierung)
+        val r = FreigabeAnlegenRequest.parseFrom(a.inhalt)
+        assertEquals(FREIGABE_ID, r.freigabeId)
+        assertEquals(listOf("a", "b"), r.mitgliederList)
+        assertEquals(listOf(UMSCHLAG, UMSCHLAG), r.umschlaegeList)
+        assertEquals("op-1", r.ersteOperation.operationId)
+        assertArrayEquals(CHIFFRAT, r.ersteOperation.chiffrat.toByteArray())
+    }
+
+    @Test
+    fun `listet Freigaben auf`() {
+        antwort = Antwort.Ok(
+            FreigabenAuflistenResponse.newBuilder()
+                .addFreigaben(FreigabeUebersicht.newBuilder().setFreigabeId(FREIGABE_ID).addMitglieder("a").addMitglieder("b").setLetzteNummer(9))
+                .build(),
+        )
+        val f = runBlocking { freigaben(verbindung()).auflisten() }.single()
+        assertEquals(FREIGABE_ID, f.freigabeId)
+        assertEquals(listOf("a", "b"), f.mitglieder)
+        assertEquals(9, f.letzteNummer)
+        assertEquals("/avlreminder.v1.FreigabeDienst/FreigabenAuflisten", anfragen.single().pfad)
+    }
+
+    @Test
+    fun `nimmt ein Mitglied auf`() {
+        antwort = Antwort.Ok(MitgliedHinzufuegenResponse.newBuilder().setNummer(4).build())
+        assertEquals(4L, runBlocking { freigaben(verbindung()).mitgliedHinzufuegen(FREIGABE_ID, "c", UMSCHLAG, NEUE_OPERATION) })
+        val a = anfragen.single()
+        assertEquals("/avlreminder.v1.FreigabeDienst/MitgliedHinzufuegen", a.pfad)
+        val r = MitgliedHinzufuegenRequest.parseFrom(a.inhalt)
+        assertEquals(FREIGABE_ID, r.freigabeId)
+        assertEquals("c", r.kontoId)
+        assertEquals(UMSCHLAG, r.umschlag)
+        assertEquals("op-1", r.operation.operationId)
+    }
+
+    @Test
+    fun `legt einen Umschlag ab und holt die eigenen`() {
+        antwort = Antwort.Ok(UmschlagAblegenResponse.getDefaultInstance())
+        runBlocking { freigaben(verbindung()).umschlagAblegen(FREIGABE_ID, UMSCHLAG) }
+        antwort = Antwort.Ok(UmschlaegeHolenResponse.newBuilder().addUmschlaege(UMSCHLAG).build())
+        assertEquals(listOf(UMSCHLAG), runBlocking { freigaben(verbindung()).umschlaegeHolen(FREIGABE_ID) })
+        assertEquals(
+            listOf("/avlreminder.v1.FreigabeDienst/UmschlagAblegen", "/avlreminder.v1.FreigabeDienst/UmschlaegeHolen"),
+            anfragen.map { it.pfad },
+        )
+        assertEquals(UMSCHLAG, UmschlagAblegenRequest.parseFrom(anfragen[0].inhalt).umschlag)
+        assertEquals(FREIGABE_ID, UmschlaegeHolenRequest.parseFrom(anfragen[1].inhalt).freigabeId)
+    }
+
+    @Test
+    fun `hängt eine Operation an und holt das Log ab einer Nummer`() {
+        antwort = Antwort.Ok(OperationAnhaengenResponse.newBuilder().setNummer(5).build())
+        assertEquals(5L, runBlocking { freigaben(verbindung()).anhaengen(FREIGABE_ID, NEUE_OPERATION) })
+        antwort = Antwort.Ok(
+            OperationenHolenResponse.newBuilder()
+                .addOperationen(GespeicherteOperation.newBuilder().setNummer(5).setOperationId("op-1").setAbsender("a").setChiffrat(ByteString.copyFrom(CHIFFRAT)))
+                .build(),
+        )
+        val op = runBlocking { freigaben(verbindung()).operationenHolen(FREIGABE_ID, 5) }.single()
+        assertEquals(5, op.nummer)
+        assertEquals("op-1", op.operationId)
+        assertEquals("a", op.absender)
+        assertArrayEquals(CHIFFRAT, op.chiffrat)
+        assertEquals(NEUE_OPERATION_PROTO, OperationAnhaengenRequest.parseFrom(anfragen[0].inhalt).operation)
+        val holen = OperationenHolenRequest.parseFrom(anfragen[1].inhalt)
+        assertEquals(FREIGABE_ID, holen.freigabeId)
+        assertEquals(5, holen.ab)
+    }
+
     companion object {
         private val LOESCHEN_AB = Instant.ofEpochSecond(1_794_139_200L, 123_000_000)
 
@@ -544,6 +641,8 @@ class AdapterTest {
             TokenFall("Bündel veröffentlichen", BuendelVeroeffentlichenResponse.getDefaultInstance()) { v, t -> ServerPersonen(v, t).buendelVeroeffentlichen(BUENDEL) },
             TokenFall("Geräte-Log holen", GeraeteLogHolenResponse.getDefaultInstance()) { v, t -> ServerGeraeteLog(v, t).holen(1) },
             TokenFall("Geräte-Log anhängen", GeraeteLogAnhaengenResponse.getDefaultInstance()) { v, t -> ServerGeraeteLog(v, t).anhaengen(LOG_EINTRAG) },
+            TokenFall("Freigaben auflisten", FreigabenAuflistenResponse.getDefaultInstance()) { v, t -> ServerFreigaben(v, t).auflisten() },
+            TokenFall("Operation anhängen", OperationAnhaengenResponse.getDefaultInstance()) { v, t -> ServerFreigaben(v, t).anhaengen(FREIGABE_ID, NEUE_OPERATION) },
         )
 
         @JvmStatic
@@ -561,6 +660,8 @@ class AdapterTest {
             Aufruf("Bündel veröffentlichen") { personen(it).buendelVeroeffentlichen(BUENDEL) },
             Aufruf("Geräte-Log holen") { geraeteLog(it).holen(1) },
             Aufruf("Geräte-Log anhängen") { geraeteLog(it).anhaengen(LOG_EINTRAG) },
+            Aufruf("Freigabe anlegen") { freigaben(it).anlegen(FREIGABE_ID, listOf("a"), listOf(UMSCHLAG), NEUE_OPERATION) },
+            Aufruf("Operationen holen") { freigaben(it).operationenHolen(FREIGABE_ID, 1) },
         )
 
         private const val TOKEN = "test-token"
@@ -577,6 +678,22 @@ class AdapterTest {
         private fun konto(v: Verbindung) = ServerKontoLoeschen(v, TOKEN)
         private fun personen(v: Verbindung) = ServerPersonen(v, TOKEN)
         private fun geraeteLog(v: Verbindung) = ServerGeraeteLog(v, TOKEN)
+        private fun freigaben(v: Verbindung) = ServerFreigaben(v, TOKEN)
+        private const val FREIGABE_ID = "f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0"
+        private val UMSCHLAG = Umschlag.newBuilder().setInhalt(ByteString.copyFrom(CHIFFRAT)).setSignatur(ByteString.copyFrom(SCHLUESSEL)).build()
+        private val NEUE_OPERATION = NeueOperation("op-1", CHIFFRAT)
+        private val NEUE_OPERATION_PROTO = com.avlreminder.schnittstelle.v1.NeueOperation.newBuilder().setOperationId("op-1").setChiffrat(ByteString.copyFrom(CHIFFRAT)).build()
+
+        /** Jeder Aufruf der Freigaben mit [name], für die Fehlerfälle. */
+        private val FREIGABE_AUFRUFE: List<Pair<String, suspend (Verbindung) -> Any?>> = listOf(
+            "Freigabe anlegen" to { v -> freigaben(v).anlegen(FREIGABE_ID, listOf("a"), listOf(UMSCHLAG), NEUE_OPERATION) },
+            "Freigaben auflisten" to { v -> freigaben(v).auflisten() },
+            "Mitglied aufnehmen" to { v -> freigaben(v).mitgliedHinzufuegen(FREIGABE_ID, "c", UMSCHLAG, NEUE_OPERATION) },
+            "Umschlag ablegen" to { v -> freigaben(v).umschlagAblegen(FREIGABE_ID, UMSCHLAG) },
+            "Umschläge holen" to { v -> freigaben(v).umschlaegeHolen(FREIGABE_ID) },
+            "Operation anhängen" to { v -> freigaben(v).anhaengen(FREIGABE_ID, NEUE_OPERATION) },
+            "Operationen holen" to { v -> freigaben(v).operationenHolen(FREIGABE_ID, 1) },
+        )
         private val BUENDEL = Buendel.newBuilder().setInhalt(ByteString.copyFrom(CHIFFRAT)).setSignatur(ByteString.copyFrom(SCHLUESSEL)).build()
         private val LOG_EINTRAG = GeraeteLogEintrag.newBuilder().setInhalt(ByteString.copyFrom(CHIFFRAT)).setSignatur(ByteString.copyFrom(SCHLUESSEL)).build()
         private suspend fun diagnose(v: Verbindung, nutzlast: ByteArray = CHIFFRAT): Any? =
@@ -674,7 +791,19 @@ class AdapterTest {
             Fall("Geräte-Log holen: keine Erlaubnis heißt nicht freigeschaltet", Code.PERMISSION_DENIED, { geraeteLog(it).holen(1) }, GeraetNichtFreigeschaltet::class),
             Fall("Geräte-Log holen: Bedingung verletzt bleibt Serverfehler", Code.FAILED_PRECONDITION, { geraeteLog(it).holen(1) }, Serverfehler::class),
             Fall("Geräte-Log holen: nicht gefunden bleibt Serverfehler", Code.NOT_FOUND, { geraeteLog(it).holen(1) }, Serverfehler::class),
-        )
+        ) + FREIGABE_AUFRUFE.flatMap { (name, aufruf) ->
+            // Freigaben (B3b): jeder Aufruf mit jedem Code aus der Schnittstelle.
+            listOf(
+                Fall("$name: nicht gefunden heißt Freigabe nicht gefunden", Code.NOT_FOUND, aufruf, FreigabeNichtGefunden::class),
+                Fall("$name: erschöpft heißt Grenze erreicht", Code.RESOURCE_EXHAUSTED, aufruf, FreigabenGrenze::class),
+                Fall("$name: keine Erlaubnis heißt nicht freigeschaltet", Code.PERMISSION_DENIED, aufruf, GeraetNichtFreigeschaltet::class),
+                Fall("$name: schon vorhanden bleibt Serverfehler", Code.ALREADY_EXISTS, aufruf, Serverfehler::class),
+                Fall("$name: Bedingung verletzt bleibt Serverfehler", Code.FAILED_PRECONDITION, aufruf, Serverfehler::class),
+                Fall("$name: ungültige Anfrage bleibt Serverfehler", Code.INVALID_ARGUMENT, aufruf, Serverfehler::class),
+                Fall("$name: ungültige Sitzung bleibt Serverfehler", Code.UNAUTHENTICATED, aufruf, Serverfehler::class),
+                Fall("$name: Überlastung bleibt Serverfehler", Code.UNAVAILABLE, aufruf, Serverfehler::class),
+            )
+        }
 
         private const val HTML_404 = "<html><body>404 Not Found</body></html>"
 
@@ -718,7 +847,13 @@ class AdapterTest {
             RohFall("Bündel veröffentlichen: HTML-Seite mit 403", 403, "text/html", HTML_403) { personen(it).buendelVeroeffentlichen(BUENDEL) },
             RohFall("Geräte-Log anhängen: HTML-Seite mit 403", 403, "text/html", HTML_403) { geraeteLog(it).anhaengen(LOG_EINTRAG) },
             RohFall("Geräte-Log holen: HTML-Seite mit 403", 403, "text/html", HTML_403) { geraeteLog(it).holen(1) },
-        )
+        ) + FREIGABE_AUFRUFE.flatMap { (name, aufruf) ->
+            // KRITISCH: Ein 404 ohne Connect-Code heißt nicht „nicht mehr Mitglied“.
+            listOf(
+                RohFall("$name: HTML-Seite mit 404", 404, "text/html", HTML_404, aufruf = aufruf),
+                RohFall("$name: HTML-Seite mit 403", 403, "text/html", HTML_403, aufruf = aufruf),
+            )
+        }
 
         private const val HTML_403 = "<html><body>403 Forbidden</body></html>"
         private const val JSON_403 = """{"code":"permission_denied","message":"nicht freigeschaltet"}"""

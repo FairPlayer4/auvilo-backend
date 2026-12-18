@@ -211,7 +211,8 @@ class Geraetelog private constructor(
         }
 
         private fun sha256(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
-
-        private fun ByteArray.hex(): String = joinToString("") { "%02x".format(it) }
     }
 }
+
+/** Bytes als Kleinbuchstaben-Hex (z. B. Hashes, zufällige IDs). */
+internal fun ByteArray.hex(): String = joinToString("") { "%02x".format(it) }
