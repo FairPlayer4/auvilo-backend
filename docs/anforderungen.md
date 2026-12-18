@@ -579,13 +579,19 @@ tragen die Tests die Spezifikation. Anleitung zum Review: [go-review.md](go-revi
      Kryptografie ändert (`protokoll`, Krypto-Adapter der App). Dazu Testvektoren
      aus Go (`crypto/hpke`, `MLKEM768X25519`).
 
+   - (c) **Entschieden 2026-12-18:** Der Teil zum Entpacken wird neu erzeugt, mit
+     X-Wing. Den X25519-Schlüssel daneben zu behalten brächte nichts, weil es noch
+     keine Umschläge gibt, die lesbar bleiben müssten. Der Signaturschlüssel
+     (Ed25519) bleibt. Bis zur Sicherheitsphase ist das ohnehin kostenlos, weil zu
+     deren Beginn alle Schlüssel neu entstehen.
+   - (d) **Entschieden 2026-12-18:** Der X-Wing-Schlüssel entsteht, wenn das erste
+     Gerät ab Android 17 das Teilen einschaltet, denn dann muss der öffentliche
+     Schlüssel ohnehin auf den Server. Er kommt ins Schlüssel-Backup wie die
+     übrigen Schlüssel. Schalten zwei Geräte gleichzeitig ein, entscheidet die
+     Version des Backups wie bei der Einrichtung: Das langsamere Gerät übernimmt
+     den Schlüssel des schnelleren.
+
    Noch offen:
-   - (c) Wird der Personenschlüssel dafür neu erzeugt? Bis zur Sicherheitsphase
-     ginge das, weil zu deren Beginn ohnehin alle Schlüssel neu entstehen.
-   - (d) Wann entsteht der X-Wing-Schlüssel? Erzeugen kann ihn nur ein Gerät ab
-     Android 17. Ist das erste Gerät einer Person älter, entsteht er erst, wenn
-     ein Gerät ab Android 17 das Teilen einschaltet. Dann kommt er ins
-     Schlüssel-Backup wie die übrigen Schlüssel.
    - (e) Ältere Geräte und der Test-Client bekommen den X-Wing-Schlüssel mit dem
      Schlüssel-Backup, können ihn aber nicht benutzen. Zu prüfen: Lesen und
      speichern sie das Keyset trotzdem unverändert, oder lehnt Tink es dort schon
@@ -724,3 +730,4 @@ tragen die Tests die Spezifikation. Anleitung zum Review: [go-review.md](go-revi
 | 2026-12-08 | **Post-Quanten- bzw. hybride Verschlüsselung als Ziel** (Kevin: „alles wichtige auf Post Quantum Verschlüsslung bzw. Hybride Verschlüsslung umstellen“): Was Inhalte oder Schlüssel langfristig schützt, wird hybrid (klassisch + Post-Quanten). Zuerst der Umschlag für Freigabe-Schlüssel mit X-Wing vor B3 (B3-9, offene Frage 5), Signaturen später; Symmetrisches mit 256 Bit bleibt, wie es ist. Stand der Bibliotheken in Kap. 4.1. | Schutz gegen „jetzt speichern, später entschlüsseln“ und gegen Schwachstellen, die jemand (auch mit KI) in einem einzelnen Verfahren findet: Bei hybriden Verfahren muss beides brechen. Hybrid statt nur Post-Quanten, weil ML-KEM und ML-DSA noch jung sind. |
 | 2026-12-13 | **Teilen (B3) vorerst nur ab Android 17** (Kevin: „Teilen erst ab Android 17 wäre erstmal vertretbar“): Der X-Wing-Umschlag (B3-9) läuft mit Tink nur auf Android 17 sicher (Kap. 10, Frage 5). Die App behält `minSdk = 34`; ältere Geräte sichern und stellen wieder her wie bisher, bieten Teilen aber nicht an und sagen das. Ob ein Gerät X-Wing kann, prüft die App zur Laufzeit. | Kein Eigenbau und keine zweite Krypto-Bibliothek nur für ältere Geräte. Hybrid von Anfang an statt eines klassischen Umschlags, der später umgestellt werden müsste. Ein anderer Weg für ältere Geräte kommt erst, wenn er gebraucht wird. |
 | 2026-12-18 | **Emulator-Tests für X-Wing in der CI** (Kap. 10, Frage 5 (b); Kevin: „CI Emulator nach deiner Empfehlung, der parallele Job kann in main immer laufen und sonst nur bei Bedarf“): Ein eigener Job der App-CI testet auf dem Emulator API 37, parallel zum bisherigen Job. Er läuft auf `main` und bei PRs nach `main` immer, sonst nur bei Änderungen an der Kryptografie. | Tink bietet X-Wing auf der JVM nicht an; ohne Emulator bliebe der Umschlag in der CI ungetestet. Parallel verlängert er den Lauf kaum, nur bei Bedarf belastet er die normalen Pushes nicht. Nur lokal zu prüfen widerspräche „die CI ist die maßgebliche Prüfung“. |
+| 2026-12-18 | **Personenschlüssel für X-Wing** (Kap. 10, Frage 5 (c), (d); Kevin: „Nimm deine originalen Empfehlungen zu Frage 5“): Der Teil zum Entpacken wird neu mit X-Wing erzeugt, der Signaturschlüssel bleibt. Er entsteht, wenn das erste Gerät ab Android 17 das Teilen einschaltet, und kommt ins Schlüssel-Backup; bei gleichzeitigem Einschalten entscheidet die Backup-Version. | Es gibt noch keine Umschläge mit X25519, die lesbar bleiben müssten. Ältere Geräte und die JVM können den Schlüssel nicht erzeugen, und erst beim Teilen wird er gebraucht. |
