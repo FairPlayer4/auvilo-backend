@@ -237,7 +237,8 @@ gleich danach neu sichern. Checkliste:
    gibt es nicht, also über die Untersammlung löschen, z. B. `gcloud firestore
    bulk-delete --collection-ids=buendel,eintraege`), seit B3a. Später Freigaben,
    Umschläge und die geteilten Daten (B3b/c tragen ihre Sammlungen hier ein), und das
-   Zweitkonto aus dem Eigenbetrieb samt Kennung in der Liste (ID7). Die Kontakte
+   Zweitkonto aus dem Eigenbetrieb samt Kennung in der Liste (ID7; seit 2026-12-18,
+   Kommentar „Zweitkonto“ in `werte.auto.tfvars`, Test-Client-Geräte `zweit` und `zweit-2`). Die Kontakte
    liegen nur auf den Geräten (Test-Client: `kontakte-*.json`, Punkt 4). Freigabe-
    und X-Wing-Schlüssel entstehen danach neu.
 3. **Neuer Pfeffer:** Kevin legt allein eine neue Version an, der Server liest fest

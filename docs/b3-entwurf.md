@@ -213,7 +213,7 @@ Verarbeitung „Teilen“; sie kommen vor dem ersten echten Teilen dazu
 **B3a umgesetzt (2026-12-18, develop):** Bündel und Fingerabdruck (E-B3-1),
 Geräte-Log (E-B3-2), Kontakte im Test-Client (E-B3-3), Server mit `PersonenDienst`,
 Geräte-Log und Löschen bei Konto löschen (E-B3-9). Deployt am 2026-12-18 (PR #13,
-`server-00029-f72`), noch nicht in der Cloud getestet. Abweichungen vom Entwurf unten:
+`server-00029-f72`). **In der Cloud getestet am 2026-12-18** mit dem Test-Client: Testkonto (Gerät `cloud-pc`) und neues Zweitkonto (Geräte `zweit`, `zweit-2`, nur Testinhalte; Kennung in `werte.auto.tfvars`, Revision `server-00030-5f7`). Bündel veröffentlicht, erneuter Aufruf ohne neue Version; Kontaktzeilen in beide Richtungen angenommen, erneuter Scan und Aktualisieren geprüft. Abgelehnt: fremder Fingerabdruck (Warnung), eigene Zeile, Konto ohne Bündel, Tippfehler, unbekanntes Format. Geräte-Log: Einrichten, Freischalten und Sperren ergeben die Einträge 1–3, Liste und Log stimmen überein; beim Testkonto von vor B3 meldet der Vergleich das Gerät, das im Log fehlt. Gefunden: Die eigene Zeile endete mit Stacktrace (jetzt `KontaktcodeUngueltig`). Abweichungen vom Entwurf unten:
 - **`GeraeteLogAnhaengen(eintrag)` ohne `erwartete_nummer`:** Die Nummer steht
   signiert im Eintrag; der Server liest sie dort und nimmt nur die nächste an
   (sonst `failed_precondition`). Höchstens 1000 Einträge je Konto, Abruf in Seiten
