@@ -1,0 +1,306 @@
+# Entwurf Etappe B3: Teilen zwischen Personen
+
+> Stand: 2026-12-18, **Entwurf zur Besprechung**. Vorschläge sind als E-B3-n
+> markiert und gelten erst nach Kevins Bestätigung (dann auch in
+> [anforderungen.md](anforderungen.md), Kap. 11). Grundlage: Anforderungen
+> Kap. 3.2 (Kontakte und Freigaben), 3.3 (Synchronisation), 4.1 (Schlüsselmodell),
+> 4.6 (B3-1 bis B3-9), Kap. 10 Frage 5 (X-Wing, Fallback) und Kap. 11 vom
+> 2026-12-18 (B3 im Eigenbetrieb).
+
+## Ziel
+Zwei Personen teilen einen Reminder, Ende-zu-Ende-verschlüsselt. Der Server
+verteilt nur Chiffrate und entscheidet, wer zugreifen darf. Was geteilt wird und
+wer etwas geändert hat, prüfen die Clients selbst, auch gegen einen manipulierten
+Server.
+
+Am Ende von B3:
+- tauschen zwei Personen ihre Schlüssel persönlich per QR-Code aus (im Test-Client
+  als Text) und vergleichen dabei den Fingerabdruck,
+- legt eine Person eine Freigabe an, und beide ändern sie abwechselnd und
+  gleichzeitig; beide Geräte kommen zum selben Stand,
+- erkennt ein Client, wenn der Server Operationen weglässt, umsortiert oder
+  Verläufe trennt, und meldet das,
+- läuft der Umschlag mit X-Wing ab Android 17 und klassisch darunter, mit Hinweis
+  (B3-9).
+
+Gebaut und getestet wird im **Eigenbetrieb** mit Kevins Zweitkonto
+([b2b-entwurf.md](b2b-entwurf.md), „Vor dem ersten weiteren Nutzer“). Die
+Sicherheitsphase beginnt erst vor dem ersten echten Teilen.
+
+Weiter **nicht** in B3 (Etappe B4): Push über FCM, Snapshots, Ablaufzeiten,
+Person entfernen und Freigabe verlassen, Rotation des Freigabe-Schlüssels. Bis dahin
+fragt die App selbst nach (S7), und das Log einer Freigabe wächst.
+
+## Überblick
+
+```
+Person A (Gerät)                    Server                    Person B (Gerät)
+─────────────────                   ──────                    ─────────────────
+Bündel signieren ──────────────▶ Bündel (öffentlich) ◀─────── Bündel signieren
+          ◀──── QR: Konto-ID + Fingerabdruck (persönlich, beide Richtungen) ────▶
+Freigabe anlegen:
+  Freigabe-Schlüssel erzeugen
+  Umschlag je Mitglied ─────────▶ Mitgliederliste,
+  Operation „angelegt“ ─────────▶ Umschläge, Log ───────────▶ Umschlag öffnen,
+                                                              Log prüfen, anwenden
+Änderung: Operation signieren,
+  verschlüsseln ────────────────▶ anhängen (Nummer) ────────▶ holen, prüfen, mischen
+```
+
+Arbeitsteilung wie bisher: **Krypto nur im Client.** Der Server prüft Anmeldung,
+Freischaltung, Mitgliedschaft, Format und Größe und vergibt die Reihenfolge im Log.
+Die Mitgliederliste des Servers ist nur eine **Zugangssperre**; maßgeblich ist für
+die Clients das signierte Log der Freigabe (F5, B3-1, Review vom 2026-11-05, E11).
+
+## Entscheidungen (Vorschläge)
+
+### E-B3-1: Öffentliches Bündel statt einzelner Schlüssel, Fingerabdruck nur über die Identität
+Heute bildet `OeffentlicherPersonenschluessel.fingerabdruck()` den Hash über beide
+öffentlichen Teile (Verpacken und Prüfen). Käme später der X-Wing-Schlüssel dazu
+(Frage 5 (d)), änderte sich der Fingerabdruck, und jeder Kontakt müsste neu scannen.
+
+**Vorschlag:** Die **Identität** einer Person ist ihr Ed25519-Schlüssel; der
+Fingerabdruck geht nur über ihn. Die Schlüssel zum Verpacken stehen in einem
+**Bündel**, das die Person mit diesem Schlüssel signiert:
+
+| Feld | Inhalt |
+|---|---|
+| `konto_id` | Konto der Person (bindet das Bündel an genau ein Konto) |
+| `version` | steigt bei jeder Änderung; Clients nehmen nie eine kleinere an |
+| `pruefen` | öffentlicher Ed25519-Schlüssel (Identität) |
+| `verpacken_klassisch` | öffentlicher HPKE-Schlüssel mit X25519 (immer da, Fallback) |
+| `verpacken_xwing` | öffentlicher HPKE-Schlüssel mit X-Wing, nur solange alle Geräte der Person X-Wing können (B3-9) |
+| `signatur` | Ed25519 über alle Felder davor, Zweck `PERSONENBUENDEL` |
+
+Der Server speichert das Bündel und gibt es jedem, der die Konto-ID kennt. Er kann
+es nicht fälschen (Signatur), aber ein älteres ausliefern; dagegen hilft `version`:
+Ein Client merkt sich je Kontakt die höchste gesehene Version. **KRITISCH:**
+Verschwindet `verpacken_xwing` bei einem Kontakt, ist das eine Herabstufung und
+braucht die Zustimmung aus E-B3-5, auch wenn die Signatur stimmt.
+
+Kosten: Bis zur Sicherheitsphase nichts, weil dann alle Schlüssel neu entstehen.
+Der Fingerabdruck in der App (A-15, „Schlüssel“ im Test-Client) ändert sich einmal.
+
+### E-B3-2: Signiertes Geräte-Log der eigenen Geräte (B3-1)
+Seit E-B2b-13 entscheidet der Server, welche Geräte freigeschaltet sind. Ein
+manipulierter Server könnte ein Gerät als freigeschaltet führen. An die Schlüssel
+käme es nicht (die gibt es nur über das Schlüssel-Backup mit dem
+Wiederherstellungsschlüssel oder per QR von einem eigenen Gerät), aber es bekäme
+später Pushes und Metadaten, und die X-Wing-Regel aus E-B3-1 hängt an der Liste.
+
+**Vorschlag:** Jede Freischaltung und jede Sperre bekommt einen Eintrag, den ein
+eigenes Gerät mit dem Personenschlüssel signiert: Geräte-ID, Fingerabdruck des
+Geräteschlüssels, `kann_xwing`, Nummer, Hash des vorigen Eintrags. Wer schaltet frei?
+- per `GeraetFreischalten`: das freischaltende Gerät signiert mit,
+- per Wiederherstellungsschlüssel: das neue Gerät selbst, nachdem es das
+  Schlüssel-Backup geöffnet hat.
+
+Der Server hängt nur an und prüft die Nummer. Jedes Gerät vergleicht die Geräteliste
+des Servers mit dem Log; weicht sie ab, gibt es ein Diagnose-Ereignis und einen
+Hinweis, aber das Gerät folgt der Liste nicht (B3-1). Bestehende Geräte bekommen
+ihren Eintrag beim ersten Start mit B3 nachträglich.
+
+### E-B3-3: Kontakte per QR, beide Richtungen, ohne Kontaktliste auf dem Server
+Der QR-Code enthält nur Formatversion, Konto-ID und Fingerabdruck (16 Byte), damit
+er klein und gut lesbar bleibt. Das Bündel kommt vom Server und muss zum gescannten
+Fingerabdruck passen (B3-7). Ein X-Wing-Schlüssel (1.216 Byte) passte zwar noch in
+einen QR-Code, aber nur in einen sehr dichten.
+
+- **Beide scannen einander**, denn jede Seite muss den Schlüssel der anderen prüfen.
+  Im Test-Client: `kontakt-zeigen` gibt die Zeile als Text aus, `kontakt-hinzufuegen`
+  nimmt sie an.
+- **Kontakte liegen nur auf den eigenen Geräten** (und damit in der Datensicherung).
+  Der Server führt keine Kontaktliste; er erfährt erst beim Teilen, wer mit wem.
+  Das hält die Metadaten (4.2) klein.
+- Wer eine Konto-ID kennt, kann sie in eine Freigabe aufnehmen. Kennen kann sie nur,
+  wer den QR-Code gesehen hat. Annehmen muss die eingeladene Person trotzdem
+  (E-B3-4).
+
+### E-B3-4: Freigaben, Umschläge und Mitgliedschaft
+- **Freigabe-ID** zufällig (128 Bit) vom anlegenden Gerät, damit Anlegen
+  wiederholbar ist.
+- **Freigabe-Schlüssel** XChaCha20-Poly1305 (Tink), mit Version (B3-6); in B3 nur
+  Version 1.
+- **Umschlag** je Mitglied: HPKE mit dem Bündel des Empfängers (X-Wing oder
+  klassisch, E-B3-5). Zusätzliche Daten (B3-2): Freigabe-ID, Schlüsselversion,
+  Konto-ID des Empfängers. Der Absender signiert den Umschlag (B3-3); der Empfänger
+  prüft die Signatur gegen den Kontakt, bevor er öffnet. Auch für sich selbst legt
+  man einen Umschlag ab, damit eigene weitere Geräte die Freigabe öffnen können.
+- **Mitglieder** ändern sich nur über signierte Operationen im Log der Freigabe
+  (F5). Der Server führt die Liste mit, um den Zugang zu sperren; ein Client
+  vertraut ihr nicht, sondern rechnet sie aus dem Log nach.
+- **Einladung annehmen:** Eine neue Freigabe erscheint beim Eingeladenen als
+  „A möchte ‚…‘ mit dir teilen“ und wird erst nach Annehmen angezeigt. Ablehnen
+  entfernt sie nur lokal (Verlassen kommt mit B4). Einladen kann nur, wer den
+  Eingeladenen als Kontakt hat.
+- **Rollen:** jedes Mitglied hat das Feld `rolle`, vorerst immer `mitglied` (F5).
+
+### E-B3-5: Stufe je Freigabe und Herabstufung nur mit Zustimmung (B3-9)
+Die erste Operation einer Freigabe legt die **Stufe** fest: `xwing` oder
+`klassisch`. Sie ist signiert wie jede Operation. Ein Client lehnt in einer
+X-Wing-Freigabe klassische Umschläge ab, außer es gibt im Log eine Operation
+„herabstufen“ und danach von **jedem bisherigen Mitglied** eine signierte
+„Zustimmung“. Erst dann verpackt ein Mitglied den Schlüssel klassisch für das
+ältere Gerät bzw. die neue Person. **KRITISCH** mit Ablehnungsfällen: fehlende
+Zustimmung, Zustimmung eines Nicht-Mitglieds, Zustimmung vor der Herabstufung,
+klassischer Umschlag ohne Herabstufung.
+
+Weil die Regel im Client sitzt, kann der Server sie nicht umgehen: Unterschlägt er
+einen X-Wing-Schlüssel, fällt das nach E-B3-1 auf, und ohne Zustimmungen nimmt
+niemand den klassischen Umschlag an. Hochstufen kommt mit der Rotation (B4).
+
+### E-B3-6: Operationen: erst signieren, dann verschlüsseln
+Eine **Operation** (S1) ist ein Proto in `proto/avlreminder/inhalt/v1/` (nur
+Clients lesen es) mit:
+- `operation_id` (zufällig, macht Wiederholen idempotent, S7),
+- `freigabe_id`, `schluessel_version`, `absender` (Konto-ID),
+- `nummer`: fortlaufend je Absender und Freigabe, ohne Lücken (B3-5),
+- `vorgaenger`: Hash der letzten Operation, die der Absender in der Reihenfolge des
+  Servers kannte (B3-5),
+- `uhr`: Hybrid Logical Clock (S3),
+- `aenderungen`: eine oder mehrere Änderungen (E-B3-7),
+- `signatur`: Ed25519 des Absenders über alles davor.
+
+Erst wird signiert, dann das Ganze mit dem Freigabe-Schlüssel verschlüsselt
+(AAD: Freigabe-ID, Schlüsselversion). Weil Freigabe-ID und Absender in den
+signierten Daten stehen, kann kein Mitglied eine fremde Operation in eine andere
+Freigabe kopieren oder als eigene ausgeben. Der Server sieht Absender, Größe und
+Zeitpunkt, aber nicht, was geändert wurde (4.2).
+
+**Lücken und getrennte Verläufe (B3-5):** Ein Client merkt sich je Absender die
+letzte Nummer. Fehlt eine, oder ist ein `vorgaenger` nach vollständigem Holen
+unbekannt, meldet er das (Hinweis und Diagnose-Ereignis), statt weiterzumachen.
+Dieser Teil ist **KRITISCH** und wird tabellengetrieben mit einem Server-Doppel
+getestet, das weglässt, umsortiert und Verläufe trennt.
+
+### E-B3-7: Konflikte generisch in `protokoll`, Inhalt in der App
+`protokoll` kennt keine Reminder. Es mischt drei Arten von Änderungen, und die App
+bildet ihre Felder darauf ab:
+- `FeldSetzen(pfad, wert)`: Last-Writer-Wins je Feld nach `uhr`, bei Gleichstand
+  entscheidet die Konto-ID (S3),
+- `ElementHinzufuegen(liste, element_id, wert)` und
+  `ElementEntfernen(liste, element_id)`: Listen und Checklisten als Mengen
+  (Entfernen gewinnt nur gegen Hinzufügen, die es gesehen hat),
+- `MitgliedHinzufuegen`, `Herabstufen`, `Zustimmen` für die Verwaltung (E-B3-4,
+  E-B3-5).
+
+Werte sind Bytes, die nur die App deutet. So bleibt `protokoll` ohne Android und
+ohne App-Modell (CLAUDE.md), und neue Felder brauchen kein neues Format. Eigenschaft
+für die Tests: Gleiche Menge an Operationen in beliebiger Reihenfolge ergibt
+denselben Stand.
+
+### E-B3-8: Was zuerst geteilt wird
+F4 lässt offen, was geteilt wird, bis die Reminder in der App fertig sind.
+**Vorschlag:** ein einzelner Reminder mit Text, Zeitplan, Checkliste und
+Erledigt-Status; Verlauf und Nachweis-Text später. Fotos, Audio und Standort nie
+(App 8.4). Das genaue Feld-Mapping steht im kurzen App-Entwurf für B3d.
+
+### E-B3-9: Konto löschen und Freigaben
+Beim Löschen eines Kontos (B1, auch der tägliche Job `aufraeumen`):
+- Bündel und Geräte-Log werden gelöscht,
+- das Konto verschwindet aus den Mitgliederlisten, seine Umschläge werden gelöscht,
+- eine Freigabe ohne Mitglieder wird ganz gelöscht (Umschläge und Log),
+- **Operationen des Kontos in Freigaben anderer bleiben**: Sie sind Teil des
+  gemeinsamen Inhalts und für den Server nur Chiffrat. Die Konto-ID daran ist
+  danach keinem Konto mehr zuzuordnen.
+
+Für die DSGVO-Dokumente (VVT, DSFA, Datenschutzerklärung) ist das eine neue
+Verarbeitung „Teilen“; sie kommen vor dem ersten echten Teilen dazu
+([datenschutz/README.md](datenschutz/README.md)).
+
+## Schnittstelle (neu, Vorschlag)
+Alle Aufrufe brauchen eine Sitzung von einem **freigeschalteten** Gerät; sonst
+`permission_denied` wie bisher.
+
+`personen.proto`, Dienst `PersonenDienst`:
+- `BuendelVeroeffentlichen(buendel)`: ersetzt das eigene Bündel, nur mit höherer
+  Version (`failed_precondition` sonst). Prüft die Konto-ID, nicht die Signatur.
+- `BuendelHolen(konto_id)`: `not_found`, wenn es keins gibt.
+
+`geraete.proto`, Dienst `GeraeteDienst` (Erweiterung):
+- `GeraeteLogAnhaengen(eintrag, erwartete_nummer)`, `GeraeteLogHolen(ab)`.
+
+`freigaben.proto`, Dienst `FreigabeDienst`:
+- `FreigabeAnlegen(freigabe_id, mitglieder, umschlaege, erste_operation)`:
+  wiederholbar mit gleicher ID und gleichem Inhalt.
+- `FreigabenAuflisten()`: eigene Freigaben mit letzter Log-Nummer; eine Abfrage
+  reicht zum Nachsehen, ob es Neues gibt (S7, ohne Push).
+- `MitgliedHinzufuegen(freigabe_id, konto_id, umschlag, operation)`.
+- `UmschlaegeHolen(freigabe_id)`: nur die eigenen.
+- `OperationAnhaengen(freigabe_id, operation_id, chiffrat)`: Der Server vergibt die
+  nächste Nummer; gleiche `operation_id` gibt die schon vergebene Nummer zurück.
+- `OperationenHolen(freigabe_id, ab, hoechstens)`.
+
+Grenzen (ID8): Größe je Operation und Umschlag, Anzahl Freigaben je Konto,
+Mitglieder je Freigabe, Operationen je Konto und Tag (`kontingent`, neue Arten).
+Werte legt der Implementierungsschritt mit Begründung fest.
+
+## Daten in Firestore (neu)
+| Sammlung | Inhalt |
+|---|---|
+| `buendel/{konto}` | signiertes Bündel, Version |
+| `geraete_log/{konto}/eintraege/{nummer}` | signierte Einträge (E-B3-2) |
+| `freigaben/{freigabe}` | Mitglieder (Konto-ID, Rolle, angenommen), letzte Nummer, angelegt am |
+| `freigaben/{freigabe}/umschlaege/{version}_{konto}` | Umschlag, Absender |
+| `freigaben/{freigabe}/log/{nummer}` | Chiffrat, Absender, `operation_id`, Zeitpunkt |
+
+Alles davon und das Zweitkonto kommen in die Checkliste zum Zurücksetzen
+([b2b-entwurf.md](b2b-entwurf.md), Punkt 2), sobald die Namen feststehen.
+
+## Code
+- **`protokoll`:** Bündel und Fingerabdruck (E-B3-1), Geräte-Log, Kontakt, Freigabe,
+  Umschlag, Operation, Log-Prüfung, Hybrid Logical Clock, Mischen. Der Server ist
+  wie bisher eine Schnittstelle. Das **Verfahren zum Verpacken** ist auch eine:
+  X25519 kommt aus Tink und läuft auf der JVM; X-Wing liefert die App (Android 17).
+  Die Unit-Tests auf der JVM nehmen für X-Wing ein Testverfahren.
+- **`verbindung`:** Adapter für die neuen Dienste.
+- **`testclient`:** `kontakt-zeigen`, `kontakt-hinzufuegen`, `freigabe-anlegen`,
+  `freigabe-aendern`, `freigaben`, `holen`. Er kann nur klassisch und prüft so den
+  Fallback.
+- **Server (Go):** Paket `freigabe` und `personen`, Speicher-Erweiterungen in
+  `speicher`, Löschen in Konto löschen und `aufraeumen`.
+- **App (B3d):** Krypto-Adapter mit X-Wing über Tink und Laufzeitprüfung,
+  QR anzeigen und scannen, Einladung annehmen, Hinweis bei klassischer Stufe.
+
+## Tests
+- Wie bisher tabellengetrieben, deutsche Namen, zu jeder Erlaubnis ein
+  Ablehnungsfall; `// KRITISCH:` für E-B3-1 (Version, X-Wing verschwindet), E-B3-4
+  (Umschlag-Signatur, Zusammenhang), E-B3-5 (Herabstufung), E-B3-6 (Lücken,
+  getrennte Verläufe).
+- **Mischen:** Eigenschaftstest mit zufälligen Reihenfolgen und gleichen Uhren.
+- **X-Wing:** Emulator API 37 und API 34 im eigenen CI-Job der App (Frage 5 (b)),
+  dazu Testvektoren aus Go (`crypto/hpke`, `MLKEM768X25519`).
+- **Cloud-Test** am Ende jedes Schritts mit App-Konto und Zweitkonto bzw.
+  Test-Client, nur mit Testinhalten.
+
+## Reihenfolge
+1. **B3a – Identität und Kontakte:** Bündel, Fingerabdruck neu (E-B3-1), Geräte-Log
+   (E-B3-2), Kontakte im Test-Client (E-B3-3). Server: `PersonenDienst`,
+   Geräte-Log.
+2. **B3b – Freigaben und Umschläge:** Anlegen, Einladen, Umschläge mit Stufe und
+   Herabstufung (E-B3-4, E-B3-5); X-Wing-Adapter in der App und der Emulator-Job.
+3. **B3c – Operationen und Konflikte:** Operation, Log-Prüfung, Mischen (E-B3-6,
+   E-B3-7); Konto löschen erweitern (E-B3-9).
+4. **B3d – App:** QR, Einladung, ein geteilter Reminder (E-B3-8), Nachsehen beim
+   Start und periodisch. Eigener kurzer Entwurf im App-Repo.
+
+Jeder Schritt endet mit grüner CI, Deploy und Cloud-Test.
+
+## Bekannte Grenzen (bewusst)
+- **Ohne Push** (bis B4) kommen Änderungen erst beim nächsten Nachsehen an.
+- **Ohne Snapshots** (bis B4) wächst das Log jeder Freigabe; die Grenzen aus der
+  Schnittstelle halten das klein.
+- **Niemand kann entfernt werden** und niemand kann gehen (bis B4). Bis dahin gibt
+  es nur die Sperre auf Login-Ebene über *Konto löschen*.
+- **B3-8:** Wer einen Personenschlüssel erbeutet, liest bis zur Rotation (B4) mit.
+- **Metadaten:** Der Server sieht, wer mit wem teilt, wie oft und wie viel (4.2).
+
+## Fragen an Kevin
+1. **E-B3-1:** Fingerabdruck nur über den Ed25519-Schlüssel, Verpack-Schlüssel im
+   signierten Bündel? (Empfehlung: ja.)
+2. **E-B3-3:** Kontakt nur, wenn beide einander scannen? (Empfehlung: ja.)
+3. **E-B3-4:** Neue Freigaben erst nach Annehmen sichtbar? (Empfehlung: ja.)
+4. **E-B3-8:** Zuerst ein einzelner Reminder mit Text, Zeitplan, Checkliste und
+   Erledigt-Status? (Empfehlung: ja.)
+5. **E-B3-9:** Operationen eines gelöschten Kontos bleiben in den Freigaben der
+   anderen? (Empfehlung: ja.)

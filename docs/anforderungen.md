@@ -399,7 +399,7 @@ nicht (Kap. 11, 2026-11-12). Wird in der Datenschutzerklärung so benannt.
   abgeleiteten Schlüssel). Begriffe: Ein Gerät ist *freigeschaltet* (E-B2b-13), ein
   Konto hat eine *Diagnose-Erlaubnis* (E-D-3).
 - SE5 **Zerstörerische Aktionen** (Konto löschen, Sicherung löschen, Gerät sperren;
-  umgesetzt in der App V1.3c2 (2026-11-15, noch nicht installiert); Gerät sperren gibt es nur im Test-Client)
+  umgesetzt in der App V1.3c2 (2026-11-15, installiert am 2026-11-15 mit V1.3c4); Gerät sperren gibt es nur im Test-Client)
   nur nach Bestätigung mit der Displaysperre des Geräts (BiometricPrompt, auch mit
   Geräte-PIN). Sonst löscht, wer ein entsperrtes Handy in die Hand bekommt, alle
   Fassungen endgültig (kein Soft Delete). Eine Wartezeit im Server erst, wenn es

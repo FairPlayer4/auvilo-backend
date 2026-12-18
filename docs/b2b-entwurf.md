@@ -193,15 +193,15 @@ andere Person.
   sich auch Punkt 1 und 2 unten je Konto erledigen. Server und Client fertig
   (2026-11-12, Abschnitt „Konto löschen“ oben); Infrastruktur in
   `infra/aufraeumen.tf` (angewendet 2026-11-13); in der Cloud getestet am
-  2026-11-13 (Antrag mit Job und sofort, `stand.md`); App umgesetzt in V1.3c2 (App-Branch `feature/konto-loeschen`, 2026-11-14), noch nicht installiert.
+  2026-11-13 (Antrag mit Job und sofort, `stand.md`); App umgesetzt in V1.3c2 (App-Branch `feature/konto-loeschen`, 2026-11-14), installiert am 2026-11-15 mit V1.3c4.
 - **Bestätigung mit der Displaysperre** für *Konto löschen* und *Sicherung löschen* (SE5;
-  *Cloud-Daten löschen* gibt es seit 2026-11-14 nicht mehr): umgesetzt in der App V1.3c2 (2026-11-15, noch nicht installiert).
+  *Cloud-Daten löschen* gibt es seit 2026-11-14 nicht mehr): umgesetzt in der App V1.3c2 (2026-11-15, installiert am 2026-11-15 mit V1.3c4).
 - **Format v2:** Schlüssel aus dem Wiederherstellungsschlüssel per HKDF mit eigenem
   Label (SE6). **Erledigt 2026-11-23** in `protokoll` ([formate.md](formate.md));
   die App bekommt es mit dem nächsten Stand von `gradle/backend-commit.txt`, und der
   muss installiert sein, bevor Punkt 5 unten das neue Backup anlegt.
 - **App A-15 neu:** Passwortmanager als Hauptweg, nur nach dem Hinweis (Ende-zu-Ende,
-  Papiercode des Passwortmanagers), Papier als Ausweg (Kap. 11, 2026-11-15): App V1.3c3, 2026-11-15, noch nicht installiert.
+  Papiercode des Passwortmanagers), Papier als Ausweg (Kap. 11, 2026-11-15): App V1.3c3, 2026-11-15, installiert am 2026-11-15 mit V1.3c4.
 - **`DIAGNOSE_KONTEN`** enthält nach Punkt 5 nur Kevins neues Konto (P9).
 - **Zugang nur nach Freigabe** (ID7) und **Kostengrenzen** (ID8, signierte
   Sitzungs-Token, Anfragealarm löst den Kill-Switch aus). Nach dem neuen Pfeffer

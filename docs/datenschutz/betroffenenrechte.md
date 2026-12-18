@@ -39,7 +39,7 @@ Der Server speichert keine Angaben, die falsch sein können (nur Zufalls-IDs,
 Zeitpunkte, Chiffrate). Inhalte berichtigt die Person in der App.
 
 ## Löschung (Art. 17)
-- **Normalweg:** *Konto löschen* in der App (V1.3c2, noch nicht installiert). Von einem
+- **Normalweg:** *Konto löschen* in der App (V1.3c2, installiert am 2026-11-15 mit V1.3c4). Von einem
   freigeschalteten Gerät sofort, sonst nach 7 Tagen Wartezeit (B1 in Kap. 3.5).
   *Sicherung löschen* löscht nur die Datensicherung.
 - **Von Hand** (z. B. App nicht mehr installiert, Person aber per Google-Konto
