@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package avlreminder.v1;
+
+import "avlreminder/v1/signiert.proto";
+
+option java_multiple_files = true;
+option java_package = "com.avlreminder.schnittstelle.v1";
+
+// Öffentliche Schlüssel einer Person für das Teilen (Etappe B3,
+// docs/b3-entwurf.md, E-B3-1). Alle Aufrufe brauchen eine Sitzung von einem
+// freigeschalteten Gerät (geraete.proto).
+//
+// Jede Person veröffentlicht ein Bündel ihrer öffentlichen Schlüssel, das sie
+// mit ihrem Ed25519-Schlüssel (der Identität) signiert. Andere holen es mit
+// der Konto-ID aus dem QR-Code und prüfen es gegen den Fingerabdruck daraus.
+// Der Server prüft die Signatur nicht; fälschen kann er das Bündel nicht,
+// aber ein älteres ausliefern. Dagegen hilft die Version: Clients nehmen nie
+// eine kleinere an, als sie schon gesehen haben.
+//
+// Fehlercodes (Connect):
+//   unauthenticated     Sitzung fehlt, ist ungültig oder abgelaufen.
+//   permission_denied   Das Gerät ist nicht freigeschaltet.
+//   invalid_argument    BuendelVeroeffentlichen: inhalt leer, größer als 4 KiB
+//                       oder kein BuendelInhalt; Konto-ID darin nicht die
+//                       eigene; Version kleiner als 1; signatur leer oder
+//                       größer als 256 Bytes.
+//   failed_precondition BuendelVeroeffentlichen: Version nicht größer als die
+//                       gespeicherte. Neu holen, Version erhöhen.
+//   not_found           BuendelHolen: Für das Konto gibt es kein Bündel (auch
+//                       bei einer Konto-ID im falschen Format).
+//   resource_exhausted  Anfrage größer als 64 KiB.
+//   unavailable         vorübergehend; später wiederholen.
+//   internal            Fehler im Server.
+service PersonenDienst {
+  // Ersetzt das Bündel des eigenen Kontos, nur mit höherer Version.
+  rpc BuendelVeroeffentlichen(BuendelVeroeffentlichenRequest) returns (BuendelVeroeffentlichenResponse);
+
+  // Liefert das Bündel eines beliebigen Kontos (auch des eigenen).
+  rpc BuendelHolen(BuendelHolenRequest) returns (BuendelHolenResponse);
+}
+
+message BuendelVeroeffentlichenRequest {
+  Buendel buendel = 1;
+}
+
+message BuendelVeroeffentlichenResponse {}
+
+message BuendelHolenRequest {
+  string konto_id = 1;
+}
+
+message BuendelHolenResponse {
+  Buendel buendel = 1;
+}

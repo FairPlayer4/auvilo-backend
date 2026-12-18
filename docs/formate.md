@@ -1,6 +1,7 @@
 # Client-Formate (maßgeblich)
 
-> Stand: 2026-11-02 (Etappe B2b, Review-Empfehlung A3). Diese Datei beschreibt
+> Stand: 2026-12-18 (B3a: Fingerabdruck, Bündel, Geräte-Log, Kontaktzeile; zuerst
+> 2026-11-02, Etappe B2b, Review-Empfehlung A3). Diese Datei beschreibt
 > die Bytes, die nur Clients lesen. Der Server speichert sie, versteht sie aber
 > nicht. Code: `client/protokoll`. Proto-Dateien: `proto/avlreminder/inhalt/v1`.
 
@@ -105,15 +106,43 @@ die Formatkennung: Ein neues Format bekommt `…/v2`.
 - Kontext-Info von HPKE: `"avlreminder/umschlag/v1\n"`. Bindung an eine Freigabe
   oder einen Empfänger kommt mit B3 (Review A4).
 
-## Signatur (vorbereitet für B3)
-- Ed25519 über `präfix + daten`; Präfixe: `"avlreminder/operation/v1\n"`,
-  `"avlreminder/kontakt/v1\n"`.
+## Signatur
+- Ed25519 über `präfix + daten`; Präfixe: `"avlreminder/operation/v1\n"` (B3c),
+  `"avlreminder/personenbuendel/v1\n"` und `"avlreminder/geraetelog/v1\n"` (B3a).
+  `"avlreminder/kontakt/v1\n"` ist entfallen (2026-12-18): Der QR-Code ist nicht
+  signiert (E-B3-3).
 - Signatur mit Tink-Präfix (5 Bytes, Schlüssel-ID) vor den 64 Bytes Ed25519.
 
-## Fingerabdruck des Personenschlüssels
-SHA-256 über beide öffentlichen Keysets (zuerst Entpacken, dann Signieren), je mit
-4 Bytes Länge (Big Endian) davor; die ersten 16 Bytes als Crockford-Base32 in
-Vierergruppen (26 Zeichen).
+## Fingerabdruck des Personenschlüssels (E-B3-1)
+SHA-256 über `"avlreminder/fingerabdruck/v1\n"` und den rohen öffentlichen
+Ed25519-Schlüssel (32 Bytes, ohne Tink-Keyset); die ersten 16 Bytes als
+Crockford-Base32 (26 Zeichen, die 2 Füllbits am Ende 0) in Vierergruppen. Nur über
+den Prüfschlüssel, damit ein neuer Schlüssel zum Verpacken (X-Wing) ihn nicht ändert.
+
+Bis 2026-12-18 ging er über beide öffentlichen Keysets mit Längen davor. Der
+Fingerabdruck wird nirgends gespeichert, nur angezeigt; darum steht in den
+Testvektoren (`inhalt.json`, `backup-v2.json`) seit dem der neue Wert, die
+Schlüssel selbst sind unverändert.
+
+## Personenbündel und Geräte-Log (B3a, signiert)
+Beide liegen auf dem Server, signiert mit dem Personenschlüssel
+([signiert.proto](../proto/avlreminder/v1/signiert.proto)). Signiert werden die Bytes
+von `inhalt`, so wie sie übertragen werden; beim Prüfen wird nichts neu serialisiert.
+- **Bündel** (`BuendelInhalt`, Präfix `personenbuendel/v1`): Konto-ID, Version (ab 1),
+  öffentliches Ed25519-Keyset (`pruefen`), öffentliches HPKE-Keyset mit X25519
+  (`verpacken_klassisch`), optional X-Wing (`verpacken_xwing`, ab B3b). Jedes Keyset
+  enthält genau einen Schlüssel; das HPKE-Keyset hat die Parameter aus „Bausteine“.
+  Gültig nur, wenn der Fingerabdruck über `pruefen` zum gescannten passt.
+- **Geräte-Log** (`GeraeteLogInhalt`, Präfix `geraetelog/v1`): Konto-ID, Nummer (ab 1,
+  lückenlos), `vorgaenger` = SHA-256 über die `inhalt`-Bytes des vorigen Eintrags
+  (leer bei 1), Geräte-ID (32 Hex-Zeichen, aus dem Geräteschlüssel abgeleitet und
+  damit dessen Fingerabdruck), Art (freigeschaltet/gesperrt), `kann_xwing`. Ein
+  Gerät merkt sich Nummer und Hash des zuletzt gesehenen Eintrags und nimmt nur ein
+  Log an, das ihn fortsetzt.
+
+## Kontaktzeile (QR-Code, E-B3-3)
+`avlr-kontakt:1:<konto-id>:<fingerabdruck>`: Formatversion 1, Konto-ID (32 Zeichen
+`0-9a-f`), Fingerabdruck ohne Bindestriche (26 Zeichen). Nicht signiert.
 
 ## Gerätenachrichten
 Was ein Gerät mit seinem Geräteschlüssel signiert, prüft der Server; das steht in

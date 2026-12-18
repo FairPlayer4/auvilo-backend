@@ -1,0 +1,77 @@
+syntax = "proto3";
+
+package avlreminder.v1;
+
+option java_multiple_files = true;
+option java_package = "com.avlreminder.schnittstelle.v1";
+
+// Signierte Werte für das Teilen (Etappe B3, docs/b3-entwurf.md), die Clients
+// erzeugen und prüfen; der Server legt sie nur ab (personen.proto,
+// geraete.proto) und liest daraus Konto-ID und Version bzw. Nummer.
+//
+// Eigene Datei, weil der Kotlin-Code dafür in client/protokoll entsteht (dort
+// wird signiert und geprüft, ohne Netz); die übrige Schnittstelle erzeugt
+// client/verbindung.
+//
+// Signiert werden immer die Bytes eines Felds inhalt, so wie sie übertragen
+// werden. Beim Prüfen wird nichts neu serialisiert; Protobuf legt die Bytes
+// einer Nachricht nicht eindeutig fest.
+
+// Ein signiertes Bündel. Signiert werden die Bytes von inhalt, so wie sie
+// hier stehen (kein erneutes Serialisieren beim Prüfen).
+message Buendel {
+  // Serialisiertes BuendelInhalt.
+  bytes inhalt = 1;
+  // Ed25519 (Tink) mit dem Schlüssel aus BuendelInhalt.pruefen über die
+  // UTF-8-Bytes von "avlreminder/personenbuendel/v1\n" + inhalt.
+  bytes signatur = 2;
+}
+
+message BuendelInhalt {
+  // Konto der Person; bindet das Bündel an genau ein Konto.
+  string konto_id = 1;
+  // Steigt bei jeder Änderung, ab 1.
+  int64 version = 2;
+  // Öffentlicher Ed25519-Schlüssel (Tink-Keyset ohne Geheimes): die
+  // Identität. Über ihn geht der Fingerabdruck im QR-Code.
+  bytes pruefen = 3;
+  // Öffentlicher HPKE-Schlüssel mit X25519 (Tink-Keyset), immer da.
+  bytes verpacken_klassisch = 4;
+  // Öffentlicher HPKE-Schlüssel mit X-Wing; leer, solange nicht alle Geräte
+  // der Person X-Wing können (B3-9). Verschwindet er, ist das eine
+  // Herabstufung (E-B3-5).
+  bytes verpacken_xwing = 5;
+}
+
+// Ein signierter Eintrag im Geräte-Log. Signiert werden die Bytes von inhalt,
+// so wie sie hier stehen.
+message GeraeteLogEintrag {
+  // Serialisiertes GeraeteLogInhalt.
+  bytes inhalt = 1;
+  // Ed25519 (Tink) mit dem Personenschlüssel des Kontos über die UTF-8-Bytes
+  // von "avlreminder/geraetelog/v1\n" + inhalt.
+  bytes signatur = 2;
+}
+
+message GeraeteLogInhalt {
+  string konto_id = 1;
+  // Fortlaufend ab 1, ohne Lücken.
+  int64 nummer = 2;
+  // SHA-256 über inhalt des Eintrags davor; leer bei Nummer 1. Damit fällt
+  // auf, wenn der Server einen Eintrag weglässt oder austauscht.
+  bytes vorgaenger = 3;
+  // Das Gerät, um das es geht. Die Geräte-ID ist selbst ein Fingerabdruck
+  // des Geräteschlüssels (die ersten 16 Bytes von SHA-256, hexadezimal).
+  string geraet_id = 4;
+  GeraeteLogArt art = 5;
+  // Kann das Gerät X-Wing (Android 17)? Nur bei FREIGESCHALTET.
+  bool kann_xwing = 6;
+}
+
+enum GeraeteLogArt {
+  GERAETE_LOG_ART_UNSPECIFIED = 0;
+  // Das Gerät ist ab hier freigeschaltet.
+  GERAETE_LOG_ART_FREIGESCHALTET = 1;
+  // Das Gerät ist ab hier gesperrt (endgültig, wie GeraetSperren).
+  GERAETE_LOG_ART_GESPERRT = 2;
+}

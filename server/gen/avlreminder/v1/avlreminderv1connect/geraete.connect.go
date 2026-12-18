@@ -45,6 +45,12 @@ const (
 	// GeraeteDienstMitWiederherstellungFreischaltenProcedure is the fully-qualified name of the
 	// GeraeteDienst's MitWiederherstellungFreischalten RPC.
 	GeraeteDienstMitWiederherstellungFreischaltenProcedure = "/avlreminder.v1.GeraeteDienst/MitWiederherstellungFreischalten"
+	// GeraeteDienstGeraeteLogAnhaengenProcedure is the fully-qualified name of the GeraeteDienst's
+	// GeraeteLogAnhaengen RPC.
+	GeraeteDienstGeraeteLogAnhaengenProcedure = "/avlreminder.v1.GeraeteDienst/GeraeteLogAnhaengen"
+	// GeraeteDienstGeraeteLogHolenProcedure is the fully-qualified name of the GeraeteDienst's
+	// GeraeteLogHolen RPC.
+	GeraeteDienstGeraeteLogHolenProcedure = "/avlreminder.v1.GeraeteDienst/GeraeteLogHolen"
 )
 
 // GeraeteDienstClient is a client for the avlreminder.v1.GeraeteDienst service.
@@ -65,6 +71,17 @@ type GeraeteDienstClient interface {
 	// den Wiederherstellungsschlüssel kennt. Der Server prüft die Signatur gegen
 	// den Freischaltschlüssel am Schlüssel-Backup (schluessel.proto). Wiederholbar.
 	MitWiederherstellungFreischalten(context.Context, *connect.Request[v1.MitWiederherstellungFreischaltenRequest]) (*connect.Response[v1.MitWiederherstellungFreischaltenResponse], error)
+	// Geräte-Log (docs/b3-entwurf.md, E-B3-2): Jede Freischaltung und Sperre
+	// bekommt einen Eintrag, den ein eigenes Gerät mit dem Personenschlüssel
+	// signiert. Der Server hängt nur an und prüft Konto und Nummer, nicht die
+	// Signatur; jedes Gerät vergleicht das Log mit GeraeteAuflisten.
+	//
+	// Hängt einen Eintrag an. Seine Nummer muss genau die nächste sein (ab 1),
+	// sonst failed_precondition.
+	GeraeteLogAnhaengen(context.Context, *connect.Request[v1.GeraeteLogAnhaengenRequest]) (*connect.Response[v1.GeraeteLogAnhaengenResponse], error)
+	// Liefert höchstens 100 Einträge ab Nummer ab, aufsteigend. Sind es genau
+	// 100, mit der nächsten Nummer erneut fragen.
+	GeraeteLogHolen(context.Context, *connect.Request[v1.GeraeteLogHolenRequest]) (*connect.Response[v1.GeraeteLogHolenResponse], error)
 }
 
 // NewGeraeteDienstClient constructs a client for the avlreminder.v1.GeraeteDienst service. By
@@ -102,6 +119,18 @@ func NewGeraeteDienstClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(geraeteDienstMethods.ByName("MitWiederherstellungFreischalten")),
 			connect.WithClientOptions(opts...),
 		),
+		geraeteLogAnhaengen: connect.NewClient[v1.GeraeteLogAnhaengenRequest, v1.GeraeteLogAnhaengenResponse](
+			httpClient,
+			baseURL+GeraeteDienstGeraeteLogAnhaengenProcedure,
+			connect.WithSchema(geraeteDienstMethods.ByName("GeraeteLogAnhaengen")),
+			connect.WithClientOptions(opts...),
+		),
+		geraeteLogHolen: connect.NewClient[v1.GeraeteLogHolenRequest, v1.GeraeteLogHolenResponse](
+			httpClient,
+			baseURL+GeraeteDienstGeraeteLogHolenProcedure,
+			connect.WithSchema(geraeteDienstMethods.ByName("GeraeteLogHolen")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -111,6 +140,8 @@ type geraeteDienstClient struct {
 	geraetSperren                    *connect.Client[v1.GeraetSperrenRequest, v1.GeraetSperrenResponse]
 	geraetFreischalten               *connect.Client[v1.GeraetFreischaltenRequest, v1.GeraetFreischaltenResponse]
 	mitWiederherstellungFreischalten *connect.Client[v1.MitWiederherstellungFreischaltenRequest, v1.MitWiederherstellungFreischaltenResponse]
+	geraeteLogAnhaengen              *connect.Client[v1.GeraeteLogAnhaengenRequest, v1.GeraeteLogAnhaengenResponse]
+	geraeteLogHolen                  *connect.Client[v1.GeraeteLogHolenRequest, v1.GeraeteLogHolenResponse]
 }
 
 // GeraeteAuflisten calls avlreminder.v1.GeraeteDienst.GeraeteAuflisten.
@@ -134,6 +165,16 @@ func (c *geraeteDienstClient) MitWiederherstellungFreischalten(ctx context.Conte
 	return c.mitWiederherstellungFreischalten.CallUnary(ctx, req)
 }
 
+// GeraeteLogAnhaengen calls avlreminder.v1.GeraeteDienst.GeraeteLogAnhaengen.
+func (c *geraeteDienstClient) GeraeteLogAnhaengen(ctx context.Context, req *connect.Request[v1.GeraeteLogAnhaengenRequest]) (*connect.Response[v1.GeraeteLogAnhaengenResponse], error) {
+	return c.geraeteLogAnhaengen.CallUnary(ctx, req)
+}
+
+// GeraeteLogHolen calls avlreminder.v1.GeraeteDienst.GeraeteLogHolen.
+func (c *geraeteDienstClient) GeraeteLogHolen(ctx context.Context, req *connect.Request[v1.GeraeteLogHolenRequest]) (*connect.Response[v1.GeraeteLogHolenResponse], error) {
+	return c.geraeteLogHolen.CallUnary(ctx, req)
+}
+
 // GeraeteDienstHandler is an implementation of the avlreminder.v1.GeraeteDienst service.
 type GeraeteDienstHandler interface {
 	GeraeteAuflisten(context.Context, *connect.Request[v1.GeraeteAuflistenRequest]) (*connect.Response[v1.GeraeteAuflistenResponse], error)
@@ -152,6 +193,17 @@ type GeraeteDienstHandler interface {
 	// den Wiederherstellungsschlüssel kennt. Der Server prüft die Signatur gegen
 	// den Freischaltschlüssel am Schlüssel-Backup (schluessel.proto). Wiederholbar.
 	MitWiederherstellungFreischalten(context.Context, *connect.Request[v1.MitWiederherstellungFreischaltenRequest]) (*connect.Response[v1.MitWiederherstellungFreischaltenResponse], error)
+	// Geräte-Log (docs/b3-entwurf.md, E-B3-2): Jede Freischaltung und Sperre
+	// bekommt einen Eintrag, den ein eigenes Gerät mit dem Personenschlüssel
+	// signiert. Der Server hängt nur an und prüft Konto und Nummer, nicht die
+	// Signatur; jedes Gerät vergleicht das Log mit GeraeteAuflisten.
+	//
+	// Hängt einen Eintrag an. Seine Nummer muss genau die nächste sein (ab 1),
+	// sonst failed_precondition.
+	GeraeteLogAnhaengen(context.Context, *connect.Request[v1.GeraeteLogAnhaengenRequest]) (*connect.Response[v1.GeraeteLogAnhaengenResponse], error)
+	// Liefert höchstens 100 Einträge ab Nummer ab, aufsteigend. Sind es genau
+	// 100, mit der nächsten Nummer erneut fragen.
+	GeraeteLogHolen(context.Context, *connect.Request[v1.GeraeteLogHolenRequest]) (*connect.Response[v1.GeraeteLogHolenResponse], error)
 }
 
 // NewGeraeteDienstHandler builds an HTTP handler from the service implementation. It returns the
@@ -185,6 +237,18 @@ func NewGeraeteDienstHandler(svc GeraeteDienstHandler, opts ...connect.HandlerOp
 		connect.WithSchema(geraeteDienstMethods.ByName("MitWiederherstellungFreischalten")),
 		connect.WithHandlerOptions(opts...),
 	)
+	geraeteDienstGeraeteLogAnhaengenHandler := connect.NewUnaryHandler(
+		GeraeteDienstGeraeteLogAnhaengenProcedure,
+		svc.GeraeteLogAnhaengen,
+		connect.WithSchema(geraeteDienstMethods.ByName("GeraeteLogAnhaengen")),
+		connect.WithHandlerOptions(opts...),
+	)
+	geraeteDienstGeraeteLogHolenHandler := connect.NewUnaryHandler(
+		GeraeteDienstGeraeteLogHolenProcedure,
+		svc.GeraeteLogHolen,
+		connect.WithSchema(geraeteDienstMethods.ByName("GeraeteLogHolen")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/avlreminder.v1.GeraeteDienst/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case GeraeteDienstGeraeteAuflistenProcedure:
@@ -195,6 +259,10 @@ func NewGeraeteDienstHandler(svc GeraeteDienstHandler, opts ...connect.HandlerOp
 			geraeteDienstGeraetFreischaltenHandler.ServeHTTP(w, r)
 		case GeraeteDienstMitWiederherstellungFreischaltenProcedure:
 			geraeteDienstMitWiederherstellungFreischaltenHandler.ServeHTTP(w, r)
+		case GeraeteDienstGeraeteLogAnhaengenProcedure:
+			geraeteDienstGeraeteLogAnhaengenHandler.ServeHTTP(w, r)
+		case GeraeteDienstGeraeteLogHolenProcedure:
+			geraeteDienstGeraeteLogHolenHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -218,4 +286,12 @@ func (UnimplementedGeraeteDienstHandler) GeraetFreischalten(context.Context, *co
 
 func (UnimplementedGeraeteDienstHandler) MitWiederherstellungFreischalten(context.Context, *connect.Request[v1.MitWiederherstellungFreischaltenRequest]) (*connect.Response[v1.MitWiederherstellungFreischaltenResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("avlreminder.v1.GeraeteDienst.MitWiederherstellungFreischalten is not implemented"))
+}
+
+func (UnimplementedGeraeteDienstHandler) GeraeteLogAnhaengen(context.Context, *connect.Request[v1.GeraeteLogAnhaengenRequest]) (*connect.Response[v1.GeraeteLogAnhaengenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("avlreminder.v1.GeraeteDienst.GeraeteLogAnhaengen is not implemented"))
+}
+
+func (UnimplementedGeraeteDienstHandler) GeraeteLogHolen(context.Context, *connect.Request[v1.GeraeteLogHolenRequest]) (*connect.Response[v1.GeraeteLogHolenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("avlreminder.v1.GeraeteDienst.GeraeteLogHolen is not implemented"))
 }

@@ -19,6 +19,8 @@ type Arbeitsspeicher struct {
 	backups   map[string]Backup // Konto-ID → Backup
 	// grabsteine: begrabene Geräte, Geräte-ID → Konto-ID (GeraetBegraben).
 	grabsteine map[string]string
+	buendel    map[string]Buendel      // Konto-ID → Bündel (B3a)
+	geraeteLog map[string][]LogEintrag // Konto-ID → Log, Eintrag n an Stelle n-1
 }
 
 // NeuerArbeitsspeicher legt einen leeren Speicher an.
@@ -31,6 +33,8 @@ func NeuerArbeitsspeicher() *Arbeitsspeicher {
 		backups:   map[string]Backup{},
 
 		grabsteine: map[string]string{},
+		buendel:    map[string]Buendel{},
+		geraeteLog: map[string][]LogEintrag{},
 	}
 }
 
@@ -378,6 +382,8 @@ func (a *Arbeitsspeicher) KontoEntfernen(_ context.Context, kontoID string, jetz
 	}
 	a.loescheSitzungenVon(kontoID)
 	delete(a.backups, kontoID)
+	delete(a.buendel, kontoID)
+	delete(a.geraeteLog, kontoID)
 	delete(a.konten, kontoID)
 	return nil
 }

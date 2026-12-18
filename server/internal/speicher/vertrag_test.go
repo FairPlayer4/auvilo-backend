@@ -1655,6 +1655,7 @@ func pruefeVertrag(t *testing.T, neu func(t *testing.T) Speicher) {
 			backupPruefen(t, s, "konto-a", fmt.Sprintf("geraet-%d", gewinner), 2)
 		}
 	})
+	pruefePersonenVertrag(t, neu)
 }
 
 // Umfang der Gleichzeitigkeitsfälle: genug, dass Rennen gegen den Emulator

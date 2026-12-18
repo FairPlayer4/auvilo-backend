@@ -437,11 +437,180 @@ func (*MitWiederherstellungFreischaltenResponse) Descriptor() ([]byte, []int) {
 	return file_avlreminder_v1_geraete_proto_rawDescGZIP(), []int{8}
 }
 
+type GeraeteLogAnhaengenRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Eintrag       *GeraeteLogEintrag     `protobuf:"bytes,1,opt,name=eintrag,proto3" json:"eintrag,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GeraeteLogAnhaengenRequest) Reset() {
+	*x = GeraeteLogAnhaengenRequest{}
+	mi := &file_avlreminder_v1_geraete_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GeraeteLogAnhaengenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GeraeteLogAnhaengenRequest) ProtoMessage() {}
+
+func (x *GeraeteLogAnhaengenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_avlreminder_v1_geraete_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GeraeteLogAnhaengenRequest.ProtoReflect.Descriptor instead.
+func (*GeraeteLogAnhaengenRequest) Descriptor() ([]byte, []int) {
+	return file_avlreminder_v1_geraete_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *GeraeteLogAnhaengenRequest) GetEintrag() *GeraeteLogEintrag {
+	if x != nil {
+		return x.Eintrag
+	}
+	return nil
+}
+
+type GeraeteLogAnhaengenResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GeraeteLogAnhaengenResponse) Reset() {
+	*x = GeraeteLogAnhaengenResponse{}
+	mi := &file_avlreminder_v1_geraete_proto_msgTypes[10]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GeraeteLogAnhaengenResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GeraeteLogAnhaengenResponse) ProtoMessage() {}
+
+func (x *GeraeteLogAnhaengenResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_avlreminder_v1_geraete_proto_msgTypes[10]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GeraeteLogAnhaengenResponse.ProtoReflect.Descriptor instead.
+func (*GeraeteLogAnhaengenResponse) Descriptor() ([]byte, []int) {
+	return file_avlreminder_v1_geraete_proto_rawDescGZIP(), []int{10}
+}
+
+type GeraeteLogHolenRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Erste gewünschte Nummer, ab 1.
+	Ab            int64 `protobuf:"varint,1,opt,name=ab,proto3" json:"ab,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GeraeteLogHolenRequest) Reset() {
+	*x = GeraeteLogHolenRequest{}
+	mi := &file_avlreminder_v1_geraete_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GeraeteLogHolenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GeraeteLogHolenRequest) ProtoMessage() {}
+
+func (x *GeraeteLogHolenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_avlreminder_v1_geraete_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GeraeteLogHolenRequest.ProtoReflect.Descriptor instead.
+func (*GeraeteLogHolenRequest) Descriptor() ([]byte, []int) {
+	return file_avlreminder_v1_geraete_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *GeraeteLogHolenRequest) GetAb() int64 {
+	if x != nil {
+		return x.Ab
+	}
+	return 0
+}
+
+type GeraeteLogHolenResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Eintraege     []*GeraeteLogEintrag   `protobuf:"bytes,1,rep,name=eintraege,proto3" json:"eintraege,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GeraeteLogHolenResponse) Reset() {
+	*x = GeraeteLogHolenResponse{}
+	mi := &file_avlreminder_v1_geraete_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GeraeteLogHolenResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GeraeteLogHolenResponse) ProtoMessage() {}
+
+func (x *GeraeteLogHolenResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_avlreminder_v1_geraete_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GeraeteLogHolenResponse.ProtoReflect.Descriptor instead.
+func (*GeraeteLogHolenResponse) Descriptor() ([]byte, []int) {
+	return file_avlreminder_v1_geraete_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *GeraeteLogHolenResponse) GetEintraege() []*GeraeteLogEintrag {
+	if x != nil {
+		return x.Eintraege
+	}
+	return nil
+}
+
 var File_avlreminder_v1_geraete_proto protoreflect.FileDescriptor
 
 const file_avlreminder_v1_geraete_proto_rawDesc = "" +
 	"\n" +
-	"\x1cavlreminder/v1/geraete.proto\x12\x0eavlreminder.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x19\n" +
+	"\x1cavlreminder/v1/geraete.proto\x12\x0eavlreminder.v1\x1a\x1davlreminder/v1/signiert.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x19\n" +
 	"\x17GeraeteAuflistenRequest\"\x89\x01\n" +
 	"\x18GeraeteAuflistenResponse\x120\n" +
 	"\ageraete\x18\x01 \x03(\v2\x16.avlreminder.v1.GeraetR\ageraete\x12;\n" +
@@ -461,12 +630,21 @@ const file_avlreminder_v1_geraete_proto_rawDesc = "" +
 	"\x1aGeraetFreischaltenResponse\"E\n" +
 	"'MitWiederherstellungFreischaltenRequest\x12\x1a\n" +
 	"\bsignatur\x18\x01 \x01(\fR\bsignatur\"*\n" +
-	"(MitWiederherstellungFreischaltenResponse2\xd9\x03\n" +
+	"(MitWiederherstellungFreischaltenResponse\"Y\n" +
+	"\x1aGeraeteLogAnhaengenRequest\x12;\n" +
+	"\aeintrag\x18\x01 \x01(\v2!.avlreminder.v1.GeraeteLogEintragR\aeintrag\"\x1d\n" +
+	"\x1bGeraeteLogAnhaengenResponse\"(\n" +
+	"\x16GeraeteLogHolenRequest\x12\x0e\n" +
+	"\x02ab\x18\x01 \x01(\x03R\x02ab\"Z\n" +
+	"\x17GeraeteLogHolenResponse\x12?\n" +
+	"\teintraege\x18\x01 \x03(\v2!.avlreminder.v1.GeraeteLogEintragR\teintraege2\xad\x05\n" +
 	"\rGeraeteDienst\x12e\n" +
 	"\x10GeraeteAuflisten\x12'.avlreminder.v1.GeraeteAuflistenRequest\x1a(.avlreminder.v1.GeraeteAuflistenResponse\x12\\\n" +
 	"\rGeraetSperren\x12$.avlreminder.v1.GeraetSperrenRequest\x1a%.avlreminder.v1.GeraetSperrenResponse\x12k\n" +
 	"\x12GeraetFreischalten\x12).avlreminder.v1.GeraetFreischaltenRequest\x1a*.avlreminder.v1.GeraetFreischaltenResponse\x12\x95\x01\n" +
-	" MitWiederherstellungFreischalten\x127.avlreminder.v1.MitWiederherstellungFreischaltenRequest\x1a8.avlreminder.v1.MitWiederherstellungFreischaltenResponseB\xcf\x01\n" +
+	" MitWiederherstellungFreischalten\x127.avlreminder.v1.MitWiederherstellungFreischaltenRequest\x1a8.avlreminder.v1.MitWiederherstellungFreischaltenResponse\x12n\n" +
+	"\x13GeraeteLogAnhaengen\x12*.avlreminder.v1.GeraeteLogAnhaengenRequest\x1a+.avlreminder.v1.GeraeteLogAnhaengenResponse\x12b\n" +
+	"\x0fGeraeteLogHolen\x12&.avlreminder.v1.GeraeteLogHolenRequest\x1a'.avlreminder.v1.GeraeteLogHolenResponseB\xcf\x01\n" +
 	"\x12com.avlreminder.v1B\fGeraeteProtoP\x01ZRgithub.com/FairPlayer4/avlreminder-backend/server/gen/avlreminder/v1;avlreminderv1\xa2\x02\x03AXX\xaa\x02\x0eAvlreminder.V1\xca\x02\x0eAvlreminder\\V1\xe2\x02\x1aAvlreminder\\V1\\GPBMetadata\xea\x02\x0fAvlreminder::V1b\x06proto3"
 
 var (
@@ -481,7 +659,7 @@ func file_avlreminder_v1_geraete_proto_rawDescGZIP() []byte {
 	return file_avlreminder_v1_geraete_proto_rawDescData
 }
 
-var file_avlreminder_v1_geraete_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_avlreminder_v1_geraete_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_avlreminder_v1_geraete_proto_goTypes = []any{
 	(*GeraeteAuflistenRequest)(nil),                  // 0: avlreminder.v1.GeraeteAuflistenRequest
 	(*GeraeteAuflistenResponse)(nil),                 // 1: avlreminder.v1.GeraeteAuflistenResponse
@@ -492,25 +670,36 @@ var file_avlreminder_v1_geraete_proto_goTypes = []any{
 	(*GeraetFreischaltenResponse)(nil),               // 6: avlreminder.v1.GeraetFreischaltenResponse
 	(*MitWiederherstellungFreischaltenRequest)(nil),  // 7: avlreminder.v1.MitWiederherstellungFreischaltenRequest
 	(*MitWiederherstellungFreischaltenResponse)(nil), // 8: avlreminder.v1.MitWiederherstellungFreischaltenResponse
-	(*timestamppb.Timestamp)(nil),                    // 9: google.protobuf.Timestamp
+	(*GeraeteLogAnhaengenRequest)(nil),               // 9: avlreminder.v1.GeraeteLogAnhaengenRequest
+	(*GeraeteLogAnhaengenResponse)(nil),              // 10: avlreminder.v1.GeraeteLogAnhaengenResponse
+	(*GeraeteLogHolenRequest)(nil),                   // 11: avlreminder.v1.GeraeteLogHolenRequest
+	(*GeraeteLogHolenResponse)(nil),                  // 12: avlreminder.v1.GeraeteLogHolenResponse
+	(*timestamppb.Timestamp)(nil),                    // 13: google.protobuf.Timestamp
+	(*GeraeteLogEintrag)(nil),                        // 14: avlreminder.v1.GeraeteLogEintrag
 }
 var file_avlreminder_v1_geraete_proto_depIdxs = []int32{
-	2, // 0: avlreminder.v1.GeraeteAuflistenResponse.geraete:type_name -> avlreminder.v1.Geraet
-	9, // 1: avlreminder.v1.GeraeteAuflistenResponse.loeschen_ab:type_name -> google.protobuf.Timestamp
-	9, // 2: avlreminder.v1.Geraet.angemeldet_am:type_name -> google.protobuf.Timestamp
-	0, // 3: avlreminder.v1.GeraeteDienst.GeraeteAuflisten:input_type -> avlreminder.v1.GeraeteAuflistenRequest
-	3, // 4: avlreminder.v1.GeraeteDienst.GeraetSperren:input_type -> avlreminder.v1.GeraetSperrenRequest
-	5, // 5: avlreminder.v1.GeraeteDienst.GeraetFreischalten:input_type -> avlreminder.v1.GeraetFreischaltenRequest
-	7, // 6: avlreminder.v1.GeraeteDienst.MitWiederherstellungFreischalten:input_type -> avlreminder.v1.MitWiederherstellungFreischaltenRequest
-	1, // 7: avlreminder.v1.GeraeteDienst.GeraeteAuflisten:output_type -> avlreminder.v1.GeraeteAuflistenResponse
-	4, // 8: avlreminder.v1.GeraeteDienst.GeraetSperren:output_type -> avlreminder.v1.GeraetSperrenResponse
-	6, // 9: avlreminder.v1.GeraeteDienst.GeraetFreischalten:output_type -> avlreminder.v1.GeraetFreischaltenResponse
-	8, // 10: avlreminder.v1.GeraeteDienst.MitWiederherstellungFreischalten:output_type -> avlreminder.v1.MitWiederherstellungFreischaltenResponse
-	7, // [7:11] is the sub-list for method output_type
-	3, // [3:7] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	2,  // 0: avlreminder.v1.GeraeteAuflistenResponse.geraete:type_name -> avlreminder.v1.Geraet
+	13, // 1: avlreminder.v1.GeraeteAuflistenResponse.loeschen_ab:type_name -> google.protobuf.Timestamp
+	13, // 2: avlreminder.v1.Geraet.angemeldet_am:type_name -> google.protobuf.Timestamp
+	14, // 3: avlreminder.v1.GeraeteLogAnhaengenRequest.eintrag:type_name -> avlreminder.v1.GeraeteLogEintrag
+	14, // 4: avlreminder.v1.GeraeteLogHolenResponse.eintraege:type_name -> avlreminder.v1.GeraeteLogEintrag
+	0,  // 5: avlreminder.v1.GeraeteDienst.GeraeteAuflisten:input_type -> avlreminder.v1.GeraeteAuflistenRequest
+	3,  // 6: avlreminder.v1.GeraeteDienst.GeraetSperren:input_type -> avlreminder.v1.GeraetSperrenRequest
+	5,  // 7: avlreminder.v1.GeraeteDienst.GeraetFreischalten:input_type -> avlreminder.v1.GeraetFreischaltenRequest
+	7,  // 8: avlreminder.v1.GeraeteDienst.MitWiederherstellungFreischalten:input_type -> avlreminder.v1.MitWiederherstellungFreischaltenRequest
+	9,  // 9: avlreminder.v1.GeraeteDienst.GeraeteLogAnhaengen:input_type -> avlreminder.v1.GeraeteLogAnhaengenRequest
+	11, // 10: avlreminder.v1.GeraeteDienst.GeraeteLogHolen:input_type -> avlreminder.v1.GeraeteLogHolenRequest
+	1,  // 11: avlreminder.v1.GeraeteDienst.GeraeteAuflisten:output_type -> avlreminder.v1.GeraeteAuflistenResponse
+	4,  // 12: avlreminder.v1.GeraeteDienst.GeraetSperren:output_type -> avlreminder.v1.GeraetSperrenResponse
+	6,  // 13: avlreminder.v1.GeraeteDienst.GeraetFreischalten:output_type -> avlreminder.v1.GeraetFreischaltenResponse
+	8,  // 14: avlreminder.v1.GeraeteDienst.MitWiederherstellungFreischalten:output_type -> avlreminder.v1.MitWiederherstellungFreischaltenResponse
+	10, // 15: avlreminder.v1.GeraeteDienst.GeraeteLogAnhaengen:output_type -> avlreminder.v1.GeraeteLogAnhaengenResponse
+	12, // 16: avlreminder.v1.GeraeteDienst.GeraeteLogHolen:output_type -> avlreminder.v1.GeraeteLogHolenResponse
+	11, // [11:17] is the sub-list for method output_type
+	5,  // [5:11] is the sub-list for method input_type
+	5,  // [5:5] is the sub-list for extension type_name
+	5,  // [5:5] is the sub-list for extension extendee
+	0,  // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_avlreminder_v1_geraete_proto_init() }
@@ -518,13 +707,14 @@ func file_avlreminder_v1_geraete_proto_init() {
 	if File_avlreminder_v1_geraete_proto != nil {
 		return
 	}
+	file_avlreminder_v1_signiert_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_avlreminder_v1_geraete_proto_rawDesc), len(file_avlreminder_v1_geraete_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   9,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -205,6 +205,51 @@ func TestNichtFreigeschaltetesGeraetDarfNichtsAendern(t *testing.T) {
 			}
 			return nil
 		}},
+		// B3a (personen.go): Bündel und Geräte-Log, auch nur lesen.
+		{"Bündel veröffentlichen", func(t *testing.T, ts *testServer, k konto) error {
+			if err := ts.buendelVeroeffentlichen(k.laptopSitzung, buendelBytes(t, k.kontoID, 1), []byte("laptop")); err != nil {
+				return err
+			}
+			if b, err := ts.buendelHolen(k.handySitzung, k.kontoID); err != nil || string(b.GetSignatur()) != "laptop" {
+				return fmt.Errorf("Bündel danach = %v, Fehler %w", b, err)
+			}
+			return nil
+		}},
+		{"Bündel holen", func(t *testing.T, ts *testServer, k konto) error {
+			if err := ts.buendelVeroeffentlichen(k.handySitzung, buendelBytes(t, k.kontoID, 1), []byte("handy")); err != nil {
+				return err
+			}
+			b, err := ts.buendelHolen(k.laptopSitzung, k.kontoID)
+			if err != nil {
+				return err
+			}
+			if string(b.GetSignatur()) != "handy" {
+				return fmt.Errorf("Bündel = %v, erwartet das des Handys", b)
+			}
+			return nil
+		}},
+		{"Geräte-Log anhängen", func(t *testing.T, ts *testServer, k konto) error {
+			if err := ts.logAnhaengen(k.laptopSitzung, logInhalt(t, k.kontoID, 1, k.laptop.ID(), frei)); err != nil {
+				return err
+			}
+			if liste, err := ts.logHolen(k.handySitzung, 1); err != nil || len(liste) != 1 {
+				return fmt.Errorf("Log danach: %d Einträge, Fehler %w", len(liste), err)
+			}
+			return nil
+		}},
+		{"Geräte-Log holen", func(t *testing.T, ts *testServer, k konto) error {
+			if err := ts.logAnhaengen(k.handySitzung, logInhalt(t, k.kontoID, 1, k.handy.ID(), frei)); err != nil {
+				return err
+			}
+			liste, err := ts.logHolen(k.laptopSitzung, 1)
+			if err != nil {
+				return err
+			}
+			if len(liste) != 1 {
+				return fmt.Errorf("Log: %d Einträge, erwartet 1", len(liste))
+			}
+			return nil
+		}},
 		{"Sicherung löschen", func(_ *testing.T, ts *testServer, k konto) error {
 			if err := ts.sicherungLoeschen(k.laptopSitzung); err != nil {
 				return err

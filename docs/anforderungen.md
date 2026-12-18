@@ -288,7 +288,8 @@ Optionales Backup der Nachweis-Fotos und -Audios mit einem Kontingent, zum Preis
   - **Schon sicher:** alles Symmetrische mit 256 Bit (XChaCha20-Poly1305, HKDF- und
     HMAC-SHA256, Wiederherstellungsschlüssel, Schlüssel-Backup, Datensicherung).
   - **Zuerst, vor B3:** der Umschlag für Freigabe-Schlüssel (HPKE an den
-    Personenschlüssel) mit **X-Wing** statt DHKEM X25519 (B3-9, Kap. 10).
+    Personenschlüssel) mit **X-Wing**; DHKEM X25519 nur noch als Fallback für
+    Geräte unter Android 17, mit Hinweis (B3-9, Kap. 10).
   - **Später** (eine Fälschung wird erst möglich, wenn es einen Quantenrechner gibt;
     alte Daten werden dadurch nicht lesbar): Signaturen hybrid, also
     Personenschlüssel und Freischaltschlüssel mit Composite ML-DSA + Ed25519 und den
@@ -398,7 +399,7 @@ nicht (Kap. 11, 2026-11-12). Wird in der Datenschutzerklärung so benannt.
   abgeleiteten Schlüssel). Begriffe: Ein Gerät ist *freigeschaltet* (E-B2b-13), ein
   Konto hat eine *Diagnose-Erlaubnis* (E-D-3).
 - SE5 **Zerstörerische Aktionen** (Konto löschen, Sicherung löschen, Gerät sperren;
-  umgesetzt in der App V1.3c2 (2026-11-15, noch nicht installiert); Gerät sperren gibt es nur im Test-Client)
+  umgesetzt in der App V1.3c2 (2026-11-15, installiert am 2026-11-15 mit V1.3c4); Gerät sperren gibt es nur im Test-Client)
   nur nach Bestätigung mit der Displaysperre des Geräts (BiometricPrompt, auch mit
   Geräte-PIN). Sonst löscht, wer ein entsperrtes Handy in die Hand bekommt, alle
   Fassungen endgültig (kein Soft Delete). Eine Wartezeit im Server erst, wenn es
@@ -442,17 +443,39 @@ nicht (Kap. 11, 2026-11-12). Wird in der Datenschutzerklärung so benannt.
   benennen.
 - B3-9 **Umschläge hybrid mit X-Wing** (Kap. 4.1, Kap. 11 2026-12-08): Der
   Personenschlüssel zum Entpacken bekommt HPKE mit KEM **X-Wing** (X25519 +
-  ML-KEM-768) statt DHKEM X25519. Umschläge liegen auf dem Server und wären sonst
-  der erste Angriffspunkt für „jetzt speichern, später entschlüsseln“. Format und
-  Zusammenhang (B3-2) bleiben gleich, es ändert sich nur der Keyset-Typ. Was
-  vorher zu klären ist, steht in Kap. 10, Frage 5.
-  **Teilen gibt es vorerst nur ab Android 17** (Kap. 11, 2026-12-13), weil Tink
-  X-Wing nur dort sicher anbietet. Die App behält `minSdk = 34`; Sicherung,
-  Wiederherstellung und alles ohne Teilen laufen weiter auf älteren Geräten.
-  Ein Gerät unter Android 17 bietet Teilen nicht an und kann geteilte Inhalte
-  nicht lesen. Die App sagt das, statt die Funktion stumm wegzulassen. Ob ein
-  Gerät X-Wing kann, entscheidet eine Prüfung zur Laufzeit, nicht die
-  Versionsnummer allein: Läuft X-Wing nicht, gilt das Gerät als zu alt.
+  ML-KEM-768) zusätzlich zu DHKEM X25519. Umschläge liegen auf dem Server und
+  wären sonst der erste Angriffspunkt für „jetzt speichern, später
+  entschlüsseln“. Format und Zusammenhang (B3-2) bleiben gleich; welcher Schlüssel
+  verpackt hat, zeigt die Schlüssel-ID vorn im Chiffrat. Kap. 10, Frage 5 hat die
+  Einzelheiten.
+  **Fallback für Geräte unter Android 17** (Kap. 11, 2026-12-18; löst „Teilen
+  nur ab Android 17“ vom 2026-12-13 ab): Tink bietet X-Wing nur ab Android 17
+  sicher an. Ältere Geräte teilen trotzdem, dann aber ohne Post-Quanten-Schutz.
+  Die App behält `minSdk = 34`.
+  - **Eine Stufe je Freigabe, nie gemischt:** Eine Freigabe wird nur mit X-Wing
+    verpackt, wenn das verpackende Gerät und alle Geräte aller Empfänger X-Wing
+    können. Sonst wird sie ganz klassisch (X25519) verpackt. Ein klassischer
+    Umschlag neben X-Wing-Umschlägen würde den Freigabe-Schlüssel ohnehin
+    preisgeben.
+  - **Hinweis:** Bei einer klassischen Freigabe sagt die App, dass sie nicht gegen
+    künftige Quantenrechner geschützt ist und welches Gerät der Grund ist.
+  - **Wer X-Wing anbietet:** Eine Person veröffentlicht ihren öffentlichen
+    X-Wing-Schlüssel nur, solange alle ihre freigeschalteten Geräte ihn benutzen
+    können. Die öffentlichen Schlüssel sind mit ihrem Ed25519-Schlüssel signiert.
+  - **KRITISCH – Herabstufung nur mit Zustimmung:** Eine Freigabe mit X-Wing wird
+    erst klassisch neu verpackt, wenn alle bisherigen Beteiligten in der App
+    aktiv zugestimmt haben. Das gilt, wenn ein älteres Gerät hinzukommt
+    (eigenes oder das einer neuen Person), und auch dann, wenn ein Kontakt
+    plötzlich keinen X-Wing-Schlüssel mehr anbietet. Bis dahin kann das ältere
+    Gerät die Freigabe nicht lesen, und die App sagt das. So kann auch der Server
+    keine Herabstufung erzwingen, indem er einen Schlüssel unterschlägt.
+  - **Hochstufen:** Eine klassische Freigabe bleibt klassisch, bis ihr Schlüssel
+    rotiert wird (B4); bis dahin bleibt der Hinweis.
+  - **Wiederherstellung:** Der X-Wing-Schlüssel liegt im Schlüssel-Backup als
+    eigenes Feld mit den rohen Keyset-Bytes. Ein älteres Gerät liest es nicht ein,
+    sondern lädt es beim nächsten Hochladen unverändert wieder hoch.
+  - Ob ein Gerät X-Wing kann, entscheidet eine Prüfung zur Laufzeit, nicht die
+    Versionsnummer allein: Läuft X-Wing nicht, gilt das Gerät als älteres Gerät.
 
 ## 5. Architektur [E]
 
@@ -569,19 +592,36 @@ tragen die Tests die Spezifikation. Anleitung zum Review: [go-review.md](go-revi
      weil Tink nur die Plattform-API nutzt. Auf der JVM, also im Test-Client und in
      den Unit-Tests von `protokoll`, bietet Tink X-Wing gar nicht an.
 
-   - (a) **Entschieden 2026-12-13:** Teilen gibt es vorerst nur ab Android 17
-     (B3-9). Einen anderen Weg für ältere Geräte (Bouncy Castle o. Ä., kein
-     Eigenbau) suchen wir erst, wenn es nötig wird.
+   - (a) **Entschieden 2026-12-18** (löst „Teilen nur ab Android 17“ vom
+     2026-12-13 ab): Ältere Geräte bekommen einen klassischen Fallback mit X25519
+     und Hinweis, Regeln in B3-9. Bouncy Castle hätte X-Wing nur als KEM, nicht in
+     HPKE; das Zusammenstecken wäre fast ein Eigenbau.
 
-   Noch offen:
-   - (b) Wie prüfen wir es ohne JVM? Instrumentierte Tests auf dem Emulator API 37,
-     Testvektoren aus Go (`crypto/hpke`, `MLKEM768X25519`).
-   - (c) Wird der Personenschlüssel dafür neu erzeugt? Bis zur Sicherheitsphase
-     ginge das, weil zu deren Beginn ohnehin alle Schlüssel neu entstehen.
-   - (d) Wann entsteht der X-Wing-Schlüssel? Erzeugen kann ihn nur ein Gerät ab
-     Android 17. Ist das erste Gerät einer Person älter, entsteht er erst, wenn
-     ein Gerät ab Android 17 das Teilen einschaltet. Dann kommt er ins
-     Schlüssel-Backup wie die übrigen Schlüssel.
+   - (b) **Entschieden 2026-12-18:** Geprüft wird mit instrumentierten Tests auf dem
+     Emulator API 37 in einem eigenen CI-Job der App, parallel zum bisherigen. Er
+     läuft auf `main` und bei PRs nach `main` immer, sonst nur, wenn sich die
+     Kryptografie ändert (`protokoll`, Krypto-Adapter der App). Dazu Testvektoren
+     aus Go (`crypto/hpke`, `MLKEM768X25519`). Für den Fallback läuft derselbe Job
+     zusätzlich auf API 34.
+
+   - (c) **Entschieden 2026-12-18, mit dem Fallback angepasst:** Der
+     Personenschlüssel bekommt zum Entpacken einen zusätzlichen X-Wing-Schlüssel.
+     Der X25519-Schlüssel bleibt für den Fallback, der Signaturschlüssel (Ed25519)
+     ebenso. Neu erzeugt wird also nichts außer dem X-Wing-Schlüssel; zu Beginn
+     der Sicherheitsphase entstehen ohnehin alle Schlüssel neu.
+   - (d) **Entschieden 2026-12-18:** Der X-Wing-Schlüssel entsteht, wenn das erste
+     Gerät ab Android 17 das Teilen einschaltet, denn dann muss der öffentliche
+     Schlüssel ohnehin auf den Server. Er kommt ins Schlüssel-Backup wie die
+     übrigen Schlüssel. Schalten zwei Geräte gleichzeitig ein, entscheidet die
+     Version des Backups wie bei der Einrichtung: Das langsamere Gerät übernimmt
+     den Schlüssel des schnelleren.
+
+   - (e) **Entschieden 2026-12-18:** Ältere Geräte und der Test-Client bekommen
+     den X-Wing-Schlüssel mit dem Schlüssel-Backup, können ihn aber nicht
+     benutzen. Er liegt dort als eigenes Feld mit rohen Bytes; sie lesen es nicht
+     ein und laden es unverändert wieder hoch. So ist egal, ob Tink das Keyset dort
+     einlesen könnte. Ein Test prüft, dass das Feld eine Wiederherstellung auf
+     der JVM unverändert übersteht.
 
    Vor B3.
 
@@ -714,3 +754,9 @@ tragen die Tests die Spezifikation. Anleitung zum Review: [go-review.md](go-revi
 | 2026-11-24 | **CI statt lokaler Pflichtprüfung** (Kevin: „Ja, umstellen“): Seit dem öffentlichen Repo sind GitHub-Minuten kostenlos. Die CI auf `develop`, `main` und bei PRs ist die maßgebliche Prüfung: nach dem Push den Lauf abwarten, nach `main` nur mit grüner PR-CI. Dazu kamen actionlint (Job `rest`) und der Image-Test (Job `image`) in `ci.yml`, die bisher nur `pruefen.sh voll` hatte. `werkzeuge/pruefen.sh` bleibt als Werkzeug (Fehler nachstellen, schnelle Rückmeldung), ist aber keine Pflicht mehr. Ersetzt die Pflicht aus der Entscheidung vom 2026-11-13. In der App ersetzt die CI das strenge Bauen vor einem PR; lokal gebaut wird dort ohnehin für die APK. |
 | 2026-12-08 | **Post-Quanten- bzw. hybride Verschlüsselung als Ziel** (Kevin: „alles wichtige auf Post Quantum Verschlüsslung bzw. Hybride Verschlüsslung umstellen“): Was Inhalte oder Schlüssel langfristig schützt, wird hybrid (klassisch + Post-Quanten). Zuerst der Umschlag für Freigabe-Schlüssel mit X-Wing vor B3 (B3-9, offene Frage 5), Signaturen später; Symmetrisches mit 256 Bit bleibt, wie es ist. Stand der Bibliotheken in Kap. 4.1. | Schutz gegen „jetzt speichern, später entschlüsseln“ und gegen Schwachstellen, die jemand (auch mit KI) in einem einzelnen Verfahren findet: Bei hybriden Verfahren muss beides brechen. Hybrid statt nur Post-Quanten, weil ML-KEM und ML-DSA noch jung sind. |
 | 2026-12-13 | **Teilen (B3) vorerst nur ab Android 17** (Kevin: „Teilen erst ab Android 17 wäre erstmal vertretbar“): Der X-Wing-Umschlag (B3-9) läuft mit Tink nur auf Android 17 sicher (Kap. 10, Frage 5). Die App behält `minSdk = 34`; ältere Geräte sichern und stellen wieder her wie bisher, bieten Teilen aber nicht an und sagen das. Ob ein Gerät X-Wing kann, prüft die App zur Laufzeit. | Kein Eigenbau und keine zweite Krypto-Bibliothek nur für ältere Geräte. Hybrid von Anfang an statt eines klassischen Umschlags, der später umgestellt werden müsste. Ein anderer Weg für ältere Geräte kommt erst, wenn er gebraucht wird. |
+| 2026-12-18 | **Emulator-Tests für X-Wing in der CI** (Kap. 10, Frage 5 (b); Kevin: „CI Emulator nach deiner Empfehlung, der parallele Job kann in main immer laufen und sonst nur bei Bedarf“): Ein eigener Job der App-CI testet auf dem Emulator API 37, parallel zum bisherigen Job. Er läuft auf `main` und bei PRs nach `main` immer, sonst nur bei Änderungen an der Kryptografie. | Tink bietet X-Wing auf der JVM nicht an; ohne Emulator bliebe der Umschlag in der CI ungetestet. Parallel verlängert er den Lauf kaum, nur bei Bedarf belastet er die normalen Pushes nicht. Nur lokal zu prüfen widerspräche „die CI ist die maßgebliche Prüfung“. |
+| 2026-12-18 | **Personenschlüssel für X-Wing** (Kap. 10, Frage 5 (c), (d); Kevin: „Nimm deine originalen Empfehlungen zu Frage 5“): Der Teil zum Entpacken wird neu mit X-Wing erzeugt, der Signaturschlüssel bleibt. Er entsteht, wenn das erste Gerät ab Android 17 das Teilen einschaltet, und kommt ins Schlüssel-Backup; bei gleichzeitigem Einschalten entscheidet die Backup-Version. | Es gibt noch keine Umschläge mit X25519, die lesbar bleiben müssten. Ältere Geräte und die JVM können den Schlüssel nicht erzeugen, und erst beim Teilen wird er gebraucht. |
+| 2026-12-18 | **Fallback für Geräte unter Android 17** (B3-9, Kap. 10, Frage 5 (a), (e); Kevin: „Ja Fallback als Entscheidung eintragen. Herabstufung sollte auch erst erfolgen, wenn alle bisherigen Nutzer aktiv zustimmen.“): Löst „Teilen nur ab Android 17“ vom 2026-12-13 ab. Ältere Geräte teilen klassisch mit X25519, die App weist darauf hin. Eine Freigabe ist ganz X-Wing oder ganz klassisch, nie gemischt. Eine X-Wing-Freigabe wird erst herabgestuft, wenn alle bisherigen Beteiligten aktiv zugestimmt haben. Der X-Wing-Schlüssel liegt im Backup als rohe Bytes, die ältere Geräte unverändert weiterreichen. | Kevin akzeptiert auf älteren Geräten fehlenden Post-Quanten-Schutz mit Hinweis; der Fall wird seltener. Der klassische Weg steckt schon im Code. Die Zustimmung verhindert, dass ein neues Gerät oder der Server den Schutz bestehender Freigaben still abschwächt. |
+| 2026-12-18 | **B3 im Eigenbetrieb bauen, Sicherheitsphase erst vor dem ersten echten Teilen** (Kevin: „Ja, so eintragen“): B3 wird mit einem zweiten Google-Konto von Kevin auf seinen eigenen Geräten und nur mit Testinhalten gebaut und getestet. Die Sicherheitsphase beginnt vor dem ersten Teilen mit einer anderen Person, dem ersten Tester oder dem Play Store. Probiert jemand anderes die App aus, auch mit Kevins Zweitkonto, zählt das schon. Die Checkliste in b2b-entwurf.md bekommt die Daten aus B3 und das Zweitkonto. | Die Regel in CLAUDE.md knüpfte schon an einen weiteren Nutzer an; „vor B3“ in stand.md und datenschutz/README.md war strenger als nötig. Bei der Kryptografie von B3 darf Claude so Schlüssel und Umschläge beim Debuggen sehen. In Kauf genommen: Kevins echte Daten bleiben länger mit Schlüsseln geschützt, die als bekannt gelten, und das Zurücksetzen wird größer. |
+| 2026-12-18 | **Entwurf B3: fünf Vorschläge bestätigt** ([b3-entwurf.md](b3-entwurf.md); Kevin: „Ja, alle fünf Empfehlungen übernehmen“): E-B3-1 Fingerabdruck nur über den Ed25519-Schlüssel, Schlüssel zum Verpacken in einem signierten Bündel mit Version; E-B3-3 Kontakt per QR nur mit Scan in beide Richtungen, keine Kontaktliste auf dem Server; E-B3-4 neue Freigaben erst nach Annehmen sichtbar; E-B3-8 zuerst ein einzelner Reminder mit Text, Zeitplan, Checkliste und Erledigt-Status; E-B3-9 Operationen eines gelöschten Kontos bleiben in den Freigaben der anderen. | Kontakte müssen nicht neu scannen, wenn der X-Wing-Schlüssel dazukommt; jede Seite prüft den Schlüssel der anderen; wenig Metadaten auf dem Server; kein ungefragtes Teilen; kleiner erster Schritt; die Operationen gehören zum gemeinsamen Inhalt der anderen. |
+| 2026-12-18 | **Entwurf B3: technische Vorschläge bestätigt** ([b3-entwurf.md](b3-entwurf.md); Kevin: „Ja, alle vier auch bestätigen“): E-B3-2 signiertes Geräte-Log der eigenen Geräte (B3-1); E-B3-5 Stufe je Freigabe in der ersten Operation, Herabstufung nur mit signierter Zustimmung aller bisherigen Mitglieder, geprüft im Client; E-B3-6 Operationen erst signieren, dann verschlüsseln, mit Nummer je Absender und Vorgänger-Hash; E-B3-7 Konflikte allgemein in `protokoll` (Feld setzen, Element hinzufügen und entfernen), Inhalt in der App. | Der Server kann weder Geräte noch Herabstufungen unbemerkt unterschieben, keine fremde Operation umwidmen und nichts unbemerkt weglassen; `protokoll` bleibt ohne App-Modell. |

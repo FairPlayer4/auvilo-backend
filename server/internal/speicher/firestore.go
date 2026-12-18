@@ -765,6 +765,11 @@ func (f *Firestore) KontoEntfernen(ctx context.Context, kontoID string, jetzt ti
 	if err := f.BackupLoeschen(ctx, kontoID); err != nil {
 		return fmt.Errorf("Konto entfernen: %w", err)
 	}
+	// Bündel und Geräte-Log (E-B3-9). Neue Einträge kommen nicht mehr dazu:
+	// KontoSperren hat alle Geräte gesperrt.
+	if err := f.personenLoeschen(ctx, kontoID); err != nil {
+		return fmt.Errorf("Konto entfernen (%w)", err)
+	}
 	if _, err := f.c.Collection(sammlungKonten).Doc(kontoID).Delete(ctx); err != nil {
 		return fmt.Errorf("Konto entfernen: %w", err)
 	}

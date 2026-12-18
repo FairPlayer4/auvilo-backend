@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package avlreminder.v1;
 
+import "avlreminder/v1/signiert.proto";
 import "google/protobuf/timestamp.proto";
 
 option java_multiple_files = true;
@@ -26,14 +27,20 @@ option java_package = "com.avlreminder.schnittstelle.v1";
 //   unauthenticated Sitzung fehlt, ist ungültig, abgelaufen oder gehört zu
 //                   einem inzwischen gesperrten Gerät.
 //   permission_denied Dieses Gerät ist nicht freigeschaltet (GeraetSperren für
-//                   ein anderes Gerät, GeraetFreischalten), oder die Signatur
-//                   von MitWiederherstellungFreischalten stimmt nicht.
+//                   ein anderes Gerät, GeraetFreischalten, Geräte-Log), oder
+//                   die Signatur von MitWiederherstellungFreischalten stimmt nicht.
+//   invalid_argument GeraeteLogAnhaengen: inhalt leer, größer als 1 KiB oder
+//                   kein GeraeteLogInhalt; Konto-ID darin nicht die eigene;
+//                   Geräte-ID im falschen Format; Art unbekannt; signatur leer
+//                   oder größer als 256 Bytes. GeraeteLogHolen: ab kleiner als 1.
 //   not_found       GeraetSperren, GeraetFreischalten: kein Gerät dieses Kontos
 //                   mit dieser ID.
 //   failed_precondition GeraetFreischalten: Das Gerät ist gesperrt.
 //                   MitWiederherstellungFreischalten: Es gibt kein Backup mit
-//                   Freischaltschlüssel.
-//   resource_exhausted Anfrage größer als 64 KiB.
+//                   Freischaltschlüssel. GeraeteLogAnhaengen: Die Nummer ist
+//                   nicht die nächste – ein anderes Gerät war schneller.
+//   resource_exhausted Anfrage größer als 64 KiB. GeraeteLogAnhaengen: Das Log
+//                   hat schon 1000 Einträge.
 //   unavailable     vorübergehend; später wiederholen.
 //   internal        Fehler im Server.
 service GeraeteDienst {
@@ -56,6 +63,19 @@ service GeraeteDienst {
   // den Wiederherstellungsschlüssel kennt. Der Server prüft die Signatur gegen
   // den Freischaltschlüssel am Schlüssel-Backup (schluessel.proto). Wiederholbar.
   rpc MitWiederherstellungFreischalten(MitWiederherstellungFreischaltenRequest) returns (MitWiederherstellungFreischaltenResponse);
+
+  // Geräte-Log (docs/b3-entwurf.md, E-B3-2): Jede Freischaltung und Sperre
+  // bekommt einen Eintrag, den ein eigenes Gerät mit dem Personenschlüssel
+  // signiert. Der Server hängt nur an und prüft Konto und Nummer, nicht die
+  // Signatur; jedes Gerät vergleicht das Log mit GeraeteAuflisten.
+  //
+  // Hängt einen Eintrag an. Seine Nummer muss genau die nächste sein (ab 1),
+  // sonst failed_precondition.
+  rpc GeraeteLogAnhaengen(GeraeteLogAnhaengenRequest) returns (GeraeteLogAnhaengenResponse);
+
+  // Liefert höchstens 100 Einträge ab Nummer ab, aufsteigend. Sind es genau
+  // 100, mit der nächsten Nummer erneut fragen.
+  rpc GeraeteLogHolen(GeraeteLogHolenRequest) returns (GeraeteLogHolenResponse);
 }
 
 message GeraeteAuflistenRequest {}
@@ -101,3 +121,18 @@ message MitWiederherstellungFreischaltenRequest {
 }
 
 message MitWiederherstellungFreischaltenResponse {}
+
+message GeraeteLogAnhaengenRequest {
+  GeraeteLogEintrag eintrag = 1;
+}
+
+message GeraeteLogAnhaengenResponse {}
+
+message GeraeteLogHolenRequest {
+  // Erste gewünschte Nummer, ab 1.
+  int64 ab = 1;
+}
+
+message GeraeteLogHolenResponse {
+  repeated GeraeteLogEintrag eintraege = 1;
+}

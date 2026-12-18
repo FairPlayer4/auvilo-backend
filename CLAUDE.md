@@ -15,6 +15,7 @@ Kommunikation auf **Deutsch, mit ß**.
 - [docs/b2-entwurf.md](docs/b2-entwurf.md) – Schlüsselmodell, Backup, Kotlin-Client (`client/`)
 - [docs/b2b-entwurf.md](docs/b2b-entwurf.md) – Daten-Backup, Vorbereitung der App-Einbindung
 - [docs/diagnose-entwurf.md](docs/diagnose-entwurf.md) – Diagnose-Log aus der App
+- [docs/b3-entwurf.md](docs/b3-entwurf.md) – Teilen zwischen Personen (Entwurf)
 - [docs/datenschutz/](docs/datenschutz/README.md) – DSGVO-Dokumente (VVT, TOMs, DSFA,
   Datenschutzerklärung, Abläufe) und offene Punkte
 
@@ -63,7 +64,9 @@ Kommunikation auf **Deutsch, mit ß**.
   ersten weiteren Nutzer“).
 - **Sicherheitsphase:** beginnt vor dem ersten Schritt, bei dem jemand außer Kevin
   die App gegen die Cloud nutzt: Teilen mit einer anderen Person (B3, auch
-  Familie), erster Tester, Veröffentlichung im Play Store. Claude kündigt sie
+  Familie), erster Tester, Veröffentlichung im Play Store. B3 bauen und mit
+  Kevins eigenem Zweitkonto testen gehört noch zum Eigenbetrieb (2026-12-18).
+  Claude kündigt sie
   **vorher ausdrücklich** an (Nachricht mit „Beginn der Sicherheitsphase“ und Eintrag
   in `docs/stand.md`), dann wird nach der Checkliste in b2b-entwurf.md alles
   zurückgesetzt und neu eingerichtet. Ab dann sieht Claude auch keine der oben unter

@@ -1,11 +1,13 @@
 package com.avlreminder.verbindung
 
+import com.avlreminder.protokoll.BuendelVersionVeraltet
 import com.avlreminder.protokoll.Datensicherung
 import com.avlreminder.protokoll.DiagnoseNichtFreigeschaltet
 import com.avlreminder.protokoll.DiagnoseTageslimit
 import com.avlreminder.protokoll.DiagnoseZuGross
 import com.avlreminder.protokoll.GeraetNichtFreigeschaltet
 import com.avlreminder.protokoll.KontoGeraet
+import com.avlreminder.protokoll.LogNummerVergeben
 import com.avlreminder.protokoll.KontoLoeschung
 import com.avlreminder.protokoll.LoeschungLaeuft
 import com.avlreminder.protokoll.SicherungTageslimit
@@ -15,6 +17,11 @@ import com.avlreminder.schnittstelle.v1.BackupHolenResponse
 import com.avlreminder.schnittstelle.v1.BackupLoeschenResponse
 import com.avlreminder.schnittstelle.v1.BackupSpeichernRequest
 import com.avlreminder.schnittstelle.v1.BackupSpeichernResponse
+import com.avlreminder.schnittstelle.v1.Buendel
+import com.avlreminder.schnittstelle.v1.BuendelHolenRequest
+import com.avlreminder.schnittstelle.v1.BuendelHolenResponse
+import com.avlreminder.schnittstelle.v1.BuendelVeroeffentlichenRequest
+import com.avlreminder.schnittstelle.v1.BuendelVeroeffentlichenResponse
 import com.avlreminder.schnittstelle.v1.DiagnoseSendenRequest
 import com.avlreminder.schnittstelle.v1.DiagnoseSendenResponse
 import com.avlreminder.schnittstelle.v1.GeraetFreischaltenRequest
@@ -23,6 +30,11 @@ import com.avlreminder.schnittstelle.v1.GeraetSperrenRequest
 import com.avlreminder.schnittstelle.v1.GeraetSperrenResponse
 import com.avlreminder.schnittstelle.v1.Geraet
 import com.avlreminder.schnittstelle.v1.GeraeteAuflistenResponse
+import com.avlreminder.schnittstelle.v1.GeraeteLogAnhaengenRequest
+import com.avlreminder.schnittstelle.v1.GeraeteLogAnhaengenResponse
+import com.avlreminder.schnittstelle.v1.GeraeteLogEintrag
+import com.avlreminder.schnittstelle.v1.GeraeteLogHolenRequest
+import com.avlreminder.schnittstelle.v1.GeraeteLogHolenResponse
 import com.avlreminder.schnittstelle.v1.KontoLoeschenAbbrechenResponse
 import com.avlreminder.schnittstelle.v1.KontoLoeschenResponse
 import com.avlreminder.schnittstelle.v1.MitWiederherstellungFreischaltenRequest
@@ -429,12 +441,28 @@ class AdapterTest {
         val termin = Instant.ofEpochSecond(1_794_139_200L, 7_000)
         antwort = Antwort.Ok(
             GeraeteAuflistenResponse.newBuilder()
-                .addGeraete(Geraet.newBuilder().setGeraetId("g-1").setDiesesGeraet(true))
+                .addGeraete(Geraet.newBuilder().setGeraetId("g-1").setDiesesGeraet(true).setFreigeschaltet(true))
                 .apply { if (mitTermin) setLoeschenAb(Timestamp.newBuilder().setSeconds(termin.epochSecond).setNanos(termin.nano)) }
                 .build(),
         )
         val liste = runBlocking { ServerGeraete(verbindung(), TOKEN).liste() }
-        assertEquals(Geraeteliste(listOf(KontoGeraet("g-1", gesperrt = false, diesesGeraet = true)), if (mitTermin) termin else null), liste)
+        assertEquals(Geraeteliste(listOf(KontoGeraet("g-1", gesperrt = false, diesesGeraet = true)), if (mitTermin) termin else null, setOf("g-1")), liste)
+    }
+
+    // Für den Abgleich mit dem Geräte-Log (E-B3-2) zählt nur, was freigeschaltet
+    // und nicht gesperrt ist.
+    @Test
+    fun `die Geräteliste nennt nur freigeschaltete, nicht gesperrte Geräte als freigeschaltet`() {
+        antwort = Antwort.Ok(
+            GeraeteAuflistenResponse.newBuilder()
+                .addGeraete(Geraet.newBuilder().setGeraetId("frei").setFreigeschaltet(true))
+                .addGeraete(Geraet.newBuilder().setGeraetId("gesperrt").setFreigeschaltet(true).setGesperrt(true))
+                .addGeraete(Geraet.newBuilder().setGeraetId("neu"))
+                .build(),
+        )
+        val liste = runBlocking { ServerGeraete(verbindung(), TOKEN).liste() }
+        assertEquals(setOf("frei"), liste.freigeschaltet)
+        assertEquals(3, liste.geraete.size)
     }
 
     @Test
@@ -445,6 +473,48 @@ class AdapterTest {
         assertEquals("/avlreminder.v1.DiagnoseDienst/DiagnoseSenden", a.pfad)
         assertEquals("Bearer $TOKEN", a.autorisierung)
         assertArrayEquals(CHIFFRAT, DiagnoseSendenRequest.parseFrom(a.inhalt).nutzlast.toByteArray())
+    }
+
+    // --- Personen und Geräte-Log (B3) --------------------------------------
+
+    @Test
+    fun `veröffentlicht das Bündel mit Sitzung`() {
+        antwort = Antwort.Ok(BuendelVeroeffentlichenResponse.getDefaultInstance())
+        runBlocking { personen(verbindung()).buendelVeroeffentlichen(BUENDEL) }
+        val a = anfragen.single()
+        assertEquals("/avlreminder.v1.PersonenDienst/BuendelVeroeffentlichen", a.pfad)
+        assertEquals("Bearer $TOKEN", a.autorisierung)
+        assertEquals(BUENDEL, BuendelVeroeffentlichenRequest.parseFrom(a.inhalt).buendel)
+    }
+
+    @Test
+    fun `holt das Bündel einer Konto-ID`() {
+        antwort = Antwort.Ok(BuendelHolenResponse.newBuilder().setBuendel(BUENDEL).build())
+        assertEquals(BUENDEL, runBlocking { personen(verbindung()).buendelHolen("konto-1") })
+        val a = anfragen.single()
+        assertEquals("/avlreminder.v1.PersonenDienst/BuendelHolen", a.pfad)
+        assertEquals("Bearer $TOKEN", a.autorisierung)
+        assertEquals("konto-1", BuendelHolenRequest.parseFrom(a.inhalt).kontoId)
+    }
+
+    @Test
+    fun `hängt einen Eintrag ans Geräte-Log`() {
+        antwort = Antwort.Ok(GeraeteLogAnhaengenResponse.getDefaultInstance())
+        runBlocking { geraeteLog(verbindung()).anhaengen(LOG_EINTRAG) }
+        val a = anfragen.single()
+        assertEquals("/avlreminder.v1.GeraeteDienst/GeraeteLogAnhaengen", a.pfad)
+        assertEquals("Bearer $TOKEN", a.autorisierung)
+        assertEquals(LOG_EINTRAG, GeraeteLogAnhaengenRequest.parseFrom(a.inhalt).eintrag)
+    }
+
+    @Test
+    fun `holt das Geräte-Log ab einer Nummer`() {
+        antwort = Antwort.Ok(GeraeteLogHolenResponse.newBuilder().addEintraege(LOG_EINTRAG).addEintraege(LOG_EINTRAG).build())
+        assertEquals(listOf(LOG_EINTRAG, LOG_EINTRAG), runBlocking { geraeteLog(verbindung()).holen(7) })
+        val a = anfragen.single()
+        assertEquals("/avlreminder.v1.GeraeteDienst/GeraeteLogHolen", a.pfad)
+        assertEquals("Bearer $TOKEN", a.autorisierung)
+        assertEquals(7, GeraeteLogHolenRequest.parseFrom(a.inhalt).ab)
     }
 
     companion object {
@@ -470,6 +540,10 @@ class AdapterTest {
             TokenFall("Diagnose", DiagnoseSendenResponse.getDefaultInstance()) { v, t -> ServerDiagnoseAblage(v, t).senden(ByteArray(1)) },
             TokenFall("Konto löschen", KontoLoeschenResponse.newBuilder().setGeloescht(true).build()) { v, t -> ServerKontoLoeschen(v, t).loeschen() },
             TokenFall("Löschung abbrechen", KontoLoeschenAbbrechenResponse.getDefaultInstance()) { v, t -> ServerKontoLoeschen(v, t).abbrechen() },
+            TokenFall("Bündel holen", BuendelHolenResponse.getDefaultInstance()) { v, t -> ServerPersonen(v, t).buendelHolen("konto-1") },
+            TokenFall("Bündel veröffentlichen", BuendelVeroeffentlichenResponse.getDefaultInstance()) { v, t -> ServerPersonen(v, t).buendelVeroeffentlichen(BUENDEL) },
+            TokenFall("Geräte-Log holen", GeraeteLogHolenResponse.getDefaultInstance()) { v, t -> ServerGeraeteLog(v, t).holen(1) },
+            TokenFall("Geräte-Log anhängen", GeraeteLogAnhaengenResponse.getDefaultInstance()) { v, t -> ServerGeraeteLog(v, t).anhaengen(LOG_EINTRAG) },
         )
 
         @JvmStatic
@@ -483,6 +557,10 @@ class AdapterTest {
             Aufruf("Diagnose senden") { ServerDiagnoseAblage(it, TOKEN).senden(CHIFFRAT) },
             Aufruf("Konto löschen") { ServerKontoLoeschen(it, TOKEN).loeschen() },
             Aufruf("Löschung abbrechen") { ServerKontoLoeschen(it, TOKEN).abbrechen() },
+            Aufruf("Bündel holen") { personen(it).buendelHolen("konto-1") },
+            Aufruf("Bündel veröffentlichen") { personen(it).buendelVeroeffentlichen(BUENDEL) },
+            Aufruf("Geräte-Log holen") { geraeteLog(it).holen(1) },
+            Aufruf("Geräte-Log anhängen") { geraeteLog(it).anhaengen(LOG_EINTRAG) },
         )
 
         private const val TOKEN = "test-token"
@@ -497,6 +575,10 @@ class AdapterTest {
         private fun backup(v: Verbindung) = ServerBackupAblage(v, TOKEN)
         private fun geraete(v: Verbindung) = ServerGeraete(v, TOKEN)
         private fun konto(v: Verbindung) = ServerKontoLoeschen(v, TOKEN)
+        private fun personen(v: Verbindung) = ServerPersonen(v, TOKEN)
+        private fun geraeteLog(v: Verbindung) = ServerGeraeteLog(v, TOKEN)
+        private val BUENDEL = Buendel.newBuilder().setInhalt(ByteString.copyFrom(CHIFFRAT)).setSignatur(ByteString.copyFrom(SCHLUESSEL)).build()
+        private val LOG_EINTRAG = GeraeteLogEintrag.newBuilder().setInhalt(ByteString.copyFrom(CHIFFRAT)).setSignatur(ByteString.copyFrom(SCHLUESSEL)).build()
         private suspend fun diagnose(v: Verbindung, nutzlast: ByteArray = CHIFFRAT): Any? =
             ServerDiagnoseAblage(v, TOKEN).senden(nutzlast).let { "gesendet" }
 
@@ -574,6 +656,24 @@ class AdapterTest {
             Fall("Diagnose senden: ungültige Sitzung bleibt Serverfehler", Code.UNAUTHENTICATED, { diagnose(it) }, Serverfehler::class),
             Fall("Diagnose senden: ungültige Anfrage bleibt Serverfehler", Code.INVALID_ARGUMENT, { diagnose(it) }, Serverfehler::class),
             Fall("Diagnose senden: Überlastung bleibt Serverfehler", Code.UNAVAILABLE, { diagnose(it) }, Serverfehler::class),
+            // Personen (B3, E-B3-1)
+            Fall("Bündel holen: nicht gefunden heißt kein Bündel", Code.NOT_FOUND, { personen(it).buendelHolen("konto-1") }, null),
+            Fall("Bündel holen: keine Erlaubnis heißt nicht freigeschaltet", Code.PERMISSION_DENIED, { personen(it).buendelHolen("konto-1") }, GeraetNichtFreigeschaltet::class),
+            Fall("Bündel holen: ungültige Anfrage bleibt Serverfehler", Code.INVALID_ARGUMENT, { personen(it).buendelHolen("konto-1") }, Serverfehler::class),
+            Fall("Bündel holen: Überlastung bleibt Serverfehler", Code.UNAVAILABLE, { personen(it).buendelHolen("konto-1") }, Serverfehler::class),
+            Fall("Bündel holen: Bedingung verletzt bleibt Serverfehler", Code.FAILED_PRECONDITION, { personen(it).buendelHolen("konto-1") }, Serverfehler::class),
+            Fall("Bündel veröffentlichen: Bedingung verletzt heißt Version veraltet", Code.FAILED_PRECONDITION, { personen(it).buendelVeroeffentlichen(BUENDEL) }, BuendelVersionVeraltet::class),
+            Fall("Bündel veröffentlichen: keine Erlaubnis heißt nicht freigeschaltet", Code.PERMISSION_DENIED, { personen(it).buendelVeroeffentlichen(BUENDEL) }, GeraetNichtFreigeschaltet::class),
+            Fall("Bündel veröffentlichen: ungültige Anfrage bleibt Serverfehler", Code.INVALID_ARGUMENT, { personen(it).buendelVeroeffentlichen(BUENDEL) }, Serverfehler::class),
+            Fall("Bündel veröffentlichen: nicht gefunden bleibt Serverfehler", Code.NOT_FOUND, { personen(it).buendelVeroeffentlichen(BUENDEL) }, Serverfehler::class),
+            // Geräte-Log (B3, E-B3-2)
+            Fall("Geräte-Log anhängen: Bedingung verletzt heißt Nummer vergeben", Code.FAILED_PRECONDITION, { geraeteLog(it).anhaengen(LOG_EINTRAG) }, LogNummerVergeben::class),
+            Fall("Geräte-Log anhängen: keine Erlaubnis heißt nicht freigeschaltet", Code.PERMISSION_DENIED, { geraeteLog(it).anhaengen(LOG_EINTRAG) }, GeraetNichtFreigeschaltet::class),
+            Fall("Geräte-Log anhängen: Log voll bleibt Serverfehler", Code.RESOURCE_EXHAUSTED, { geraeteLog(it).anhaengen(LOG_EINTRAG) }, Serverfehler::class),
+            Fall("Geräte-Log anhängen: ungültige Anfrage bleibt Serverfehler", Code.INVALID_ARGUMENT, { geraeteLog(it).anhaengen(LOG_EINTRAG) }, Serverfehler::class),
+            Fall("Geräte-Log holen: keine Erlaubnis heißt nicht freigeschaltet", Code.PERMISSION_DENIED, { geraeteLog(it).holen(1) }, GeraetNichtFreigeschaltet::class),
+            Fall("Geräte-Log holen: Bedingung verletzt bleibt Serverfehler", Code.FAILED_PRECONDITION, { geraeteLog(it).holen(1) }, Serverfehler::class),
+            Fall("Geräte-Log holen: nicht gefunden bleibt Serverfehler", Code.NOT_FOUND, { geraeteLog(it).holen(1) }, Serverfehler::class),
         )
 
         private const val HTML_404 = "<html><body>404 Not Found</body></html>"
@@ -613,6 +713,11 @@ class AdapterTest {
             RohFall("Gerät freischalten: HTML-Seite mit 403", 403, "text/html", HTML_403) { geraete(it).freischalten("x") },
             RohFall("Diagnose senden: HTML-Seite mit 403", 403, "text/html", HTML_403) { diagnose(it) },
             RohFall("Löschung abbrechen: HTML-Seite mit 403", 403, "text/html", HTML_403) { konto(it).abbrechen() },
+            RohFall("Bündel holen: HTML-Seite mit 404", 404, "text/html", HTML_404) { personen(it).buendelHolen("konto-1") },
+            RohFall("Bündel holen: HTML-Seite mit 403", 403, "text/html", HTML_403) { personen(it).buendelHolen("konto-1") },
+            RohFall("Bündel veröffentlichen: HTML-Seite mit 403", 403, "text/html", HTML_403) { personen(it).buendelVeroeffentlichen(BUENDEL) },
+            RohFall("Geräte-Log anhängen: HTML-Seite mit 403", 403, "text/html", HTML_403) { geraeteLog(it).anhaengen(LOG_EINTRAG) },
+            RohFall("Geräte-Log holen: HTML-Seite mit 403", 403, "text/html", HTML_403) { geraeteLog(it).holen(1) },
         )
 
         private const val HTML_403 = "<html><body>403 Forbidden</body></html>"

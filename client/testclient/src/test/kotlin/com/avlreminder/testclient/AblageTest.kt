@@ -1,5 +1,7 @@
 package com.avlreminder.testclient
 
+import com.avlreminder.protokoll.GespeicherterKontakt
+import com.avlreminder.protokoll.Logstand
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -43,12 +45,37 @@ class AblageTest {
         assertEquals(sitzung, ablage.sitzung("handy"))
     }
 
+    @Test
+    fun `Kontakte und Log-Stand werden gelesen, wie sie gespeichert wurden`() {
+        val ablage = Ablage(ordner)
+        val kontakt = GespeicherterKontakt("a".repeat(32), "FP", byteArrayOf(1, 2, 3))
+        ablage.kontakte("handy", "k").speichern(listOf(kontakt))
+        val gelesen = ablage.kontakte("handy", "k").laden().single()
+        assertEquals(listOf(kontakt.kontoId, kontakt.fingerabdruck), listOf(gelesen.kontoId, gelesen.fingerabdruck))
+        assertEquals(kontakt.buendel.toList(), gelesen.buendel.toList())
+        ablage.logstandSpeichern("handy", "k", Logstand(3, "ab"))
+        assertEquals(Logstand(3, "ab"), ablage.logstand("handy", "k"))
+    }
+
+    // Wechselt ein Gerätename das Konto, gelten Kontakte und Log-Stand des alten nicht.
+    @Test
+    fun `Kontakte und Log-Stand eines anderen Kontos werden abgelehnt`() {
+        val ablage = Ablage(ordner)
+        ablage.kontakte("handy", "k").speichern(emptyList())
+        ablage.logstandSpeichern("handy", "k", Logstand(1, "ab"))
+        assertThrows(Bedienfehler::class.java) { val _ = ablage.kontakte("handy", "anderes").laden() }
+        assertThrows(Bedienfehler::class.java) { val _ = ablage.logstand("handy", "anderes") }
+    }
+
     // KRITISCH (B1): Nach „Konto löschen“ bleibt vom Gerät nichts liegen, auch nicht der
     // private Geräteschlüssel; andere Geräte bleiben unberührt.
     @Test
     fun `vergessen löscht alle Dateien des Geräts und nur sie`() {
         val ablage = Ablage(ordner)
-        val namen = listOf("geraet-%s.pem", "sitzung-%s.json", "schluessel-%s.json", "stand-%s.json")
+        val namen = listOf(
+            "geraet-%s.pem", "sitzung-%s.json", "schluessel-%s.json", "stand-%s.json",
+            "kontakte-%s.json", "logstand-%s.json",
+        )
         for (geraet in listOf("handy", "pc")) for (n in namen) File(ordner, n.format(geraet)).writeText("x")
 
         ablage.vergessen("handy")
@@ -64,6 +91,8 @@ class AblageTest {
             Fall("Sitzung", "sitzung-handy.json") { it.sitzung("handy") },
             Fall("Schlüssel", "schluessel-handy.json") { it.schluessel("handy", "k") },
             Fall("Sicherungsstand", "stand-handy.json") { it.sicherungsStand("handy", "k").laden() },
+            Fall("Kontakte", "kontakte-handy.json") { it.kontakte("handy", "k").laden() },
+            Fall("Log-Stand", "logstand-handy.json") { it.logstand("handy", "k") },
         )
     }
 }

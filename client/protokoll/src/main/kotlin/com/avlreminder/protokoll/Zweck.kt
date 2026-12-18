@@ -36,13 +36,23 @@ internal object Zweck {
 
     /** HKDF-info: leitet aus dem Wiederherstellungsschlüssel den Freischaltschlüssel ab (schluessel.proto). */
     const val FREISCHALTSCHLUESSEL = "avlreminder/freischaltschluessel/v1"
+
+    /** Vor dem öffentlichen Ed25519-Schlüssel, aus dem der Fingerabdruck entsteht (E-B3-1). */
+    const val FINGERABDRUCK = "avlreminder/fingerabdruck/v1\n"
 }
 
 /**
- * Wofür eine Signatur mit dem Personenschlüssel gilt. Vorläufig für B3
- * angelegt: Operationen in einer Freigabe und die Kontaktkarte beim QR-Kontakt.
+ * Wofür eine Signatur mit dem Personenschlüssel gilt (B3, docs/b3-entwurf.md).
+ * Der QR-Code eines Kontakts ist nicht signiert (E-B3-3); er enthält nur den
+ * Fingerabdruck, und das Bündel vom Server ist signiert.
  */
 enum class Signaturzweck(internal val praefix: String) {
+    /** Operationen in einer Freigabe (E-B3-6). */
     OPERATION("avlreminder/operation/v1\n"),
-    KONTAKT("avlreminder/kontakt/v1\n"),
+
+    /** Das Bündel der öffentlichen Schlüssel (E-B3-1, signiert.proto). */
+    PERSONENBUENDEL("avlreminder/personenbuendel/v1\n"),
+
+    /** Ein Eintrag im Geräte-Log (E-B3-2, signiert.proto). */
+    GERAETELOG("avlreminder/geraetelog/v1\n"),
 }
