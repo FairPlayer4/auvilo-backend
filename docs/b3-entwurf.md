@@ -2,8 +2,8 @@
 
 > Stand: 2026-12-18. **Bestätigt am 2026-12-18:** E-B3-1, E-B3-3, E-B3-4, E-B3-8
 > und E-B3-9 (Kevin: „Ja, alle fünf Empfehlungen übernehmen“; auch in
-> [anforderungen.md](anforderungen.md), Kap. 11). E-B3-2, E-B3-5, E-B3-6 und
-> E-B3-7 sind noch Vorschläge. Grundlage: Anforderungen
+> [anforderungen.md](anforderungen.md), Kap. 11), danach auch E-B3-2, E-B3-5, E-B3-6
+> und E-B3-7 („Ja, alle vier auch bestätigen“). Grundlage: Anforderungen
 > Kap. 3.2 (Kontakte und Freigaben), 3.3 (Synchronisation), 4.1 (Schlüsselmodell),
 > 4.6 (B3-1 bis B3-9), Kap. 10 Frage 5 (X-Wing, Fallback) und Kap. 11 vom
 > 2026-12-18 (B3 im Eigenbetrieb).
@@ -82,14 +82,14 @@ braucht die Zustimmung aus E-B3-5, auch wenn die Signatur stimmt.
 Kosten: Bis zur Sicherheitsphase nichts, weil dann alle Schlüssel neu entstehen.
 Der Fingerabdruck in der App (A-15, „Schlüssel“ im Test-Client) ändert sich einmal.
 
-### E-B3-2: Signiertes Geräte-Log der eigenen Geräte (B3-1, Vorschlag)
+### E-B3-2: Signiertes Geräte-Log der eigenen Geräte (B3-1, bestätigt 2026-12-18)
 Seit E-B2b-13 entscheidet der Server, welche Geräte freigeschaltet sind. Ein
 manipulierter Server könnte ein Gerät als freigeschaltet führen. An die Schlüssel
 käme es nicht (die gibt es nur über das Schlüssel-Backup mit dem
 Wiederherstellungsschlüssel oder per QR von einem eigenen Gerät), aber es bekäme
 später Pushes und Metadaten, und die X-Wing-Regel aus E-B3-1 hängt an der Liste.
 
-**Vorschlag:** Jede Freischaltung und jede Sperre bekommt einen Eintrag, den ein
+**Entschieden:** Jede Freischaltung und jede Sperre bekommt einen Eintrag, den ein
 eigenes Gerät mit dem Personenschlüssel signiert: Geräte-ID, Fingerabdruck des
 Geräteschlüssels, `kann_xwing`, Nummer, Hash des vorigen Eintrags. Wer schaltet frei?
 - per `GeraetFreischalten`: das freischaltende Gerät signiert mit,
@@ -136,7 +136,7 @@ einen QR-Code, aber nur in einen sehr dichten.
   Eingeladenen als Kontakt hat.
 - **Rollen:** jedes Mitglied hat das Feld `rolle`, vorerst immer `mitglied` (F5).
 
-### E-B3-5: Stufe je Freigabe und Herabstufung nur mit Zustimmung (B3-9, Vorschlag)
+### E-B3-5: Stufe je Freigabe und Herabstufung nur mit Zustimmung (B3-9, bestätigt 2026-12-18)
 Die erste Operation einer Freigabe legt die **Stufe** fest: `xwing` oder
 `klassisch`. Sie ist signiert wie jede Operation. Ein Client lehnt in einer
 X-Wing-Freigabe klassische Umschläge ab, außer es gibt im Log eine Operation
@@ -150,7 +150,7 @@ Weil die Regel im Client sitzt, kann der Server sie nicht umgehen: Unterschlägt
 einen X-Wing-Schlüssel, fällt das nach E-B3-1 auf, und ohne Zustimmungen nimmt
 niemand den klassischen Umschlag an. Hochstufen kommt mit der Rotation (B4).
 
-### E-B3-6: Operationen: erst signieren, dann verschlüsseln (Vorschlag)
+### E-B3-6: Operationen: erst signieren, dann verschlüsseln (bestätigt 2026-12-18)
 Eine **Operation** (S1) ist ein Proto in `proto/avlreminder/inhalt/v1/` (nur
 Clients lesen es) mit:
 - `operation_id` (zufällig, macht Wiederholen idempotent, S7),
@@ -174,7 +174,7 @@ unbekannt, meldet er das (Hinweis und Diagnose-Ereignis), statt weiterzumachen.
 Dieser Teil ist **KRITISCH** und wird tabellengetrieben mit einem Server-Doppel
 getestet, das weglässt, umsortiert und Verläufe trennt.
 
-### E-B3-7: Konflikte generisch in `protokoll`, Inhalt in der App (Vorschlag)
+### E-B3-7: Konflikte generisch in `protokoll`, Inhalt in der App (bestätigt 2026-12-18)
 `protokoll` kennt keine Reminder. Es mischt drei Arten von Änderungen, und die App
 bildet ihre Felder darauf ab:
 - `FeldSetzen(pfad, wert)`: Last-Writer-Wins je Feld nach `uhr`, bei Gleichstand
@@ -209,7 +209,7 @@ Für die DSGVO-Dokumente (VVT, DSFA, Datenschutzerklärung) ist das eine neue
 Verarbeitung „Teilen“; sie kommen vor dem ersten echten Teilen dazu
 ([datenschutz/README.md](datenschutz/README.md)).
 
-## Schnittstelle (neu, Vorschlag)
+## Schnittstelle (neu, Entwurf)
 Alle Aufrufe brauchen eine Sitzung von einem **freigeschalteten** Gerät; sonst
 `permission_denied` wie bisher.
 
@@ -302,5 +302,6 @@ Ed25519-Schlüssel (E-B3-1), Kontakt nur mit Scan in beide Richtungen (E-B3-3),
 neue Freigaben erst nach Annehmen sichtbar (E-B3-4), zuerst ein einzelner Reminder
 (E-B3-8), Operationen eines gelöschten Kontos bleiben (E-B3-9).
 
-Noch offen: Gelten auch die technischen Vorschläge E-B3-2, E-B3-5, E-B3-6 und
-E-B3-7 als bestätigt?
+Danach auch die technischen Vorschläge E-B3-2, E-B3-5, E-B3-6 und E-B3-7 bestätigt.
+Die Schnittstelle bleibt ein Entwurf; Namen und Grenzen legt der jeweilige
+Schritt fest.

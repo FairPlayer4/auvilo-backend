@@ -131,7 +131,7 @@ Einzelheiten stehen in den Entwürfen, in git und in den Review-Berichten
 | B1 | Go-Server auf Cloud Run, Google-Login ([b1-entwurf.md](b1-entwurf.md)) | fertig, in der Cloud getestet (2026-11-01) |
 | B2 | Schlüsselmodell, Schlüssel-Backup, Kotlin-Client ([b2-entwurf.md](b2-entwurf.md)) | fertig, in der Cloud getestet (2026-11-02) |
 | B2b | Daten-Backup einer Person: Datensicherung in Cloud Storage, Freischaltung neuer Geräte (E-B2b-13), Tageslimits, Fassungen (R-4), Diagnose-Log ([b2b-entwurf.md](b2b-entwurf.md), [diagnose-entwurf.md](diagnose-entwurf.md)) | Server und Client fertig, zuletzt in der Cloud getestet am 2026-11-10 (Limits, Fassungen, Trennen ab 150 %); App-Einbindung: App-Repo `docs/stand.md` |
-| B3 | Teilen zwischen Personen ([b3-entwurf.md](b3-entwurf.md)) | Entwurf (2026-12-18), E-B3-1, -3, -4, -8 und -9 bestätigt; Vorgaben in [anforderungen.md](anforderungen.md) Kap. 4.6 (B3-1 bis B3-9); X-Wing ab Android 17, darunter klassischer Fallback mit Hinweis (B3-9); gebaut und getestet im Eigenbetrieb mit Kevins Zweitkonto, die Sicherheitsphase erst vor dem ersten echten Teilen |
+| B3 | Teilen zwischen Personen ([b3-entwurf.md](b3-entwurf.md)) | Entwurf, alle Entscheidungen E-B3-1 bis E-B3-9 bestätigt (2026-12-18), Umsetzung nicht begonnen; Vorgaben in [anforderungen.md](anforderungen.md) Kap. 4.6 (B3-1 bis B3-9); X-Wing ab Android 17, darunter klassischer Fallback mit Hinweis (B3-9); gebaut und getestet im Eigenbetrieb mit Kevins Zweitkonto, die Sicherheitsphase erst vor dem ersten echten Teilen |
 
 Letzter Deploy: PR #11 am 2026-12-13 (Dependabot #8 und #9: secretmanager, go-oidc,
 grpc; Functions-Framework für den Kill-Switch), Revision `server-00028-8wh`; der
@@ -183,7 +183,7 @@ bereit; der Job `aufraeumen` hat dasselbe Image, ein Lauf von Hand endete mit
 2. **App-Einbindung** (Schritte 1–5, Wiederherstellen R-1…R-6): App-Repo
    `docs/stand.md`; dort auch die Gerätetests.
 3. **Review-Punkte:** `.review/state.md`, Abschnitt „Offen“.
-4. **B3:** Vorgaben B3-1 bis B3-9 (anforderungen.md Kap. 4.6; B3-9: Umschlag hybrid mit X-Wing, Ziel Post-Quanten/hybrid seit 2026-12-08), offene Fragen in Kap. 10. Entwurf: [b3-entwurf.md](b3-entwurf.md); offen sind E-B3-2, -5, -6 und -7.
+4. **B3:** Vorgaben B3-1 bis B3-9 (anforderungen.md Kap. 4.6; B3-9: Umschlag hybrid mit X-Wing, Ziel Post-Quanten/hybrid seit 2026-12-08), offene Fragen in Kap. 10. Entwurf: [b3-entwurf.md](b3-entwurf.md), alle Entscheidungen bestätigt; als Nächstes B3a.
 5. **Vor der Veröffentlichung des App-Repos** (App-Anf. 7.34, 2026-11-14): Zugang nur
    nach Freigabe über Kennungen (ID7) und Kostengrenzen gegen Angriffe (ID8) sind
    **umgesetzt und deployt (2026-11-14, PR #25)**. Freigegeben sind App- und
