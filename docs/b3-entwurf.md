@@ -212,8 +212,8 @@ Verarbeitung „Teilen“; sie kommen vor dem ersten echten Teilen dazu
 ## Stand der Umsetzung
 **B3a umgesetzt (2026-12-18, develop):** Bündel und Fingerabdruck (E-B3-1),
 Geräte-Log (E-B3-2), Kontakte im Test-Client (E-B3-3), Server mit `PersonenDienst`,
-Geräte-Log und Löschen bei Konto löschen (E-B3-9). Noch nicht deployt und nicht in
-der Cloud getestet. Abweichungen vom Entwurf unten:
+Geräte-Log und Löschen bei Konto löschen (E-B3-9). Deployt am 2026-12-18 (PR #13,
+`server-00029-f72`), noch nicht in der Cloud getestet. Abweichungen vom Entwurf unten:
 - **`GeraeteLogAnhaengen(eintrag)` ohne `erwartete_nummer`:** Die Nummer steht
   signiert im Eintrag; der Server liest sie dort und nimmt nur die nächste an
   (sonst `failed_precondition`). Höchstens 1000 Einträge je Konto, Abruf in Seiten
