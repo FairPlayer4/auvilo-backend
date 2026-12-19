@@ -147,7 +147,7 @@ class Freigabeverwaltung private constructor(
                         if (op.absender !in h.noetig) return "${op.absender} war bei der Herabstufung nicht Mitglied"
                         neueHerabstufungen[i] = h.copy(zugestimmt = h.zugestimmt + op.absender)
                     }
-                    // Inhaltliche Änderungen wertet B3c aus; für die Verwaltung zählen sie nicht.
+                    // Inhaltliche Änderungen mischt Freigabeinhalt; für die Verwaltung zählen sie nicht.
                     Aenderung.ArtCase.FELD_GESETZT, Aenderung.ArtCase.ELEMENT_HINZUGEFUEGT, Aenderung.ArtCase.ELEMENT_ENTFERNT -> Unit
                     else -> return "Änderung unbekannt"
                 }

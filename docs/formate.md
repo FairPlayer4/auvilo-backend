@@ -1,6 +1,6 @@
 # Client-Formate (maßgeblich)
 
-> Stand: 2026-12-18 (B3b: Umschlag v2, Operation; B3a: Fingerabdruck, Bündel, Geräte-Log, Kontaktzeile; zuerst
+> Stand: 2026-12-19 (B3c: Gerät und gesehene Hinzufügungen in der Operation; B3b: Umschlag v2, Operation; B3a: Fingerabdruck, Bündel, Geräte-Log, Kontaktzeile; zuerst
 > 2026-11-02, Etappe B2b, Review-Empfehlung A3). Diese Datei beschreibt
 > die Bytes, die nur Clients lesen. Der Server speichert sie, versteht sie aber
 > nicht. Code: `client/protokoll`. Proto-Dateien: `proto/avlreminder/inhalt/v1`.
@@ -139,7 +139,16 @@ die Formatkennung: Ein neues Format bekommt `…/v2`.
 - Beim Lesen prüft der Client: entschlüsselt mit der Version aus dem Umschlag;
   `operation_id` und Absender wie beim Server angegeben; `freigabe_id` passt;
   Signatur mit dem Bündel des Absenders; der Absender ist zu diesem Zeitpunkt
-  Mitglied. Nummer, Vorgänger und Uhr prüft er ab B3c.
+  Mitglied. Ab B3c prüft er das Log als Ganzes: Nummer je Absender und `geraet`
+  ab 1 ohne Lücke, Vorgänger weiter vorn im Log (leer nur bei der ersten), nicht
+  vor der vorigen Operation desselben Geräts, die eigene zuletzt angenommene
+  Operation vorhanden ([b3-entwurf.md](b3-entwurf.md), „B3c im Einzelnen“).
+- `geraet` (ab B3c): Geräte-ID des schreibenden Geräts; leer bei Operationen aus
+  B3b, die je Konto zählen. `ElementEntfernt.hinzufuegungen` (ab B3c): die
+  `operation_id` der Hinzufügungen, die das Entfernen wegnimmt.
+- Mischen: `FeldGesetzt` nach Uhr (Millisekunden, Zähler), dann Konto-ID,
+  `operation_id`, Stelle in der Operation; Listen als Menge, ein Element hat den
+  Wert der jüngsten Hinzufügung, die kein Entfernen nennt.
 - Die erste Operation (Nummer 1 im Log) enthält genau `Angelegt` mit Stufe und
   Mitgliedern; nur sie darf `Angelegt` enthalten. Regeln zu Herabstufung und
   Zustimmung: [b3-entwurf.md](b3-entwurf.md), E-B3-5.

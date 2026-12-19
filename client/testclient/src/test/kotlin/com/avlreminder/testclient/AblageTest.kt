@@ -1,5 +1,6 @@
 package com.avlreminder.testclient
 
+import com.avlreminder.protokoll.EigeneOperation
 import com.avlreminder.protokoll.GespeicherterKontakt
 import com.avlreminder.protokoll.Logstand
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -57,14 +58,29 @@ class AblageTest {
         assertEquals(Logstand(3, "ab"), ablage.logstand("handy", "k"))
     }
 
+    @Test
+    fun `eigene Operationen werden je Freigabe gemerkt`() {
+        val ablage = Ablage(ordner)
+        assertNull(ablage.eigeneOperationen("handy", "k").laden("f1"))
+        ablage.eigeneOperationen("handy", "k").speichern("f1", EigeneOperation(1, "op1"))
+        ablage.eigeneOperationen("handy", "k").speichern("f2", EigeneOperation(4, "op4"))
+        ablage.eigeneOperationen("handy", "k").speichern("f1", EigeneOperation(2, "op2"))
+        val gelesen = ablage.eigeneOperationen("handy", "k")
+        assertEquals(EigeneOperation(2, "op2"), gelesen.laden("f1"))
+        assertEquals(EigeneOperation(4, "op4"), gelesen.laden("f2"))
+        assertNull(ablage.eigeneOperationen("pc", "k").laden("f1"))
+    }
+
     // Wechselt ein Gerätename das Konto, gelten Kontakte und Log-Stand des alten nicht.
     @Test
-    fun `Kontakte und Log-Stand eines anderen Kontos werden abgelehnt`() {
+    fun `Kontakte, Log-Stand und eigene Operationen eines anderen Kontos werden abgelehnt`() {
         val ablage = Ablage(ordner)
         ablage.kontakte("handy", "k").speichern(emptyList())
         ablage.logstandSpeichern("handy", "k", Logstand(1, "ab"))
+        ablage.eigeneOperationen("handy", "k").speichern("f1", EigeneOperation(1, "op1"))
         assertThrows(Bedienfehler::class.java) { val _ = ablage.kontakte("handy", "anderes").laden() }
         assertThrows(Bedienfehler::class.java) { val _ = ablage.logstand("handy", "anderes") }
+        assertThrows(Bedienfehler::class.java) { val _ = ablage.eigeneOperationen("handy", "anderes").laden("f1") }
     }
 
     // KRITISCH (B1): Nach „Konto löschen“ bleibt vom Gerät nichts liegen, auch nicht der
@@ -74,7 +90,7 @@ class AblageTest {
         val ablage = Ablage(ordner)
         val namen = listOf(
             "geraet-%s.pem", "sitzung-%s.json", "schluessel-%s.json", "stand-%s.json",
-            "kontakte-%s.json", "logstand-%s.json",
+            "kontakte-%s.json", "logstand-%s.json", "eigene-%s.json",
         )
         for (geraet in listOf("handy", "pc")) for (n in namen) File(ordner, n.format(geraet)).writeText("x")
 
@@ -93,6 +109,7 @@ class AblageTest {
             Fall("Sicherungsstand", "stand-handy.json") { it.sicherungsStand("handy", "k").laden() },
             Fall("Kontakte", "kontakte-handy.json") { it.kontakte("handy", "k").laden() },
             Fall("Log-Stand", "logstand-handy.json") { it.logstand("handy", "k") },
+            Fall("eigene Operationen", "eigene-handy.json") { it.eigeneOperationen("handy", "k").laden("f1") },
         )
     }
 }

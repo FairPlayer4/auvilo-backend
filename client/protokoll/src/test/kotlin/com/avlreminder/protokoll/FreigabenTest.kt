@@ -1,6 +1,7 @@
 package com.avlreminder.protokoll
 
 import com.avlreminder.protokoll.inhalt.v1.Aenderung
+import com.avlreminder.protokoll.inhalt.v1.ElementHinzugefuegt
 import com.avlreminder.protokoll.inhalt.v1.FeldGesetzt
 import com.avlreminder.protokoll.inhalt.v1.OperationInhalt
 import com.avlreminder.schnittstelle.v1.Stufe
@@ -71,20 +72,33 @@ class FreigabenTest {
         override suspend fun operationenHolen(freigabeId: String, ab: Long) = f(freigabeId).log.filter { it.nummer >= ab }.take(seitengroesse)
     }
 
+    /** Merkt sich die letzte eigene Operation je Freigabe, wie die Ablage eines Geräts. */
+    class Merker : EigeneOperationenAblage {
+        val letzte = mutableMapOf<String, EigeneOperation>()
+
+        override fun laden(freigabeId: String) = letzte[freigabeId]
+
+        override fun speichern(freigabeId: String, letzte: EigeneOperation) {
+            this.letzte[freigabeId] = letzte
+        }
+    }
+
     private val server = FalscherServer(seitengroesse = 2)
+    private val merker = mutableMapOf<String, Merker>()
     private val anna = Testperson(KONTO_ANNA, mitXwing = true)
     private val ben = Testperson(KONTO_BEN, mitXwing = true)
     private val carl = Testperson(KONTO_CARL, mitXwing = false)
     private val alle = listOf(anna, ben, carl).associateBy { it.konto }
     private var uhr = 1_000L
 
-    /** Die Freigaben-Abläufe von [p]; jeder kennt jeden als Kontakt. */
-    private fun von(p: Testperson) = Freigaben(p.konto, p.schluessel, p.buendel, server, { alle[it]?.buendel }, p.xwing, { uhr })
+    /** Die Freigaben-Abläufe von [p] auf dem Gerät [geraet]; jeder kennt jeden als Kontakt. */
+    private fun von(p: Testperson, geraet: String = "1", xwing: XwingVerfahren? = p.xwing) =
+        Freigaben(p.konto, "${p.konto}-$geraet", p.schluessel, p.buendel, server, merker.getOrPut("${p.konto}-$geraet", ::Merker), { alle[it]?.buendel }, xwing, { uhr })
 
-    /** Führt [block] als [p] aus (Sitzung beim Server). */
-    private fun <T> als(p: Testperson, block: suspend Freigaben.() -> T): T = runBlocking {
+    /** Führt [block] als [p] auf dem Gerät [geraet] aus (Sitzung beim Server). */
+    private fun <T> als(p: Testperson, geraet: String = "1", block: suspend Freigaben.() -> T): T = runBlocking {
         server.konto = p.konto
-        von(p).block()
+        von(p, geraet).block()
     }
 
     private val feld = Aenderung.newBuilder().setFeldGesetzt(FeldGesetzt.newBuilder().setPfad("titel")).build()
@@ -92,8 +106,8 @@ class FreigabenTest {
     @Test
     fun `Anna legt mit Ben eine X-Wing-Freigabe an, beide schreiben`() {
         val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
-        assertEquals(2L, als(ben) { anhaengen(id, feld) })
-        assertEquals(3L, als(anna) { anhaengen(id, feld) })
+        assertEquals(2L, als(ben) { aendern(id, listOf(feld)) })
+        assertEquals(3L, als(anna) { aendern(id, listOf(feld)) })
 
         val f = als(ben) { oeffnen(id) }
         assertEquals(Stufe.STUFE_XWING, f.eigeneStufe)
@@ -104,18 +118,22 @@ class FreigabenTest {
     }
 
     @Test
-    fun `Operationen zählen je Absender, verketten und haben eine steigende Uhr`() {
+    fun `Operationen zählen je Gerät, verketten und haben eine steigende Uhr`() {
         val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
         uhr = 500 // Die Uhr von Bens Gerät geht nach.
-        als(ben) { anhaengen(id, feld) }
+        als(ben) { aendern(id, listOf(feld)) }
         uhr = 2_000
-        als(anna) { anhaengen(id, feld) }
+        als(anna) { aendern(id, listOf(feld)) }
+        als(anna, "2") { aendern(id, listOf(feld)) }
 
-        val ops = als(anna) { oeffnen(id) }.operationen
-        assertEquals(listOf(1L, 1L, 2L), ops.map { it.inhalt.nummer })
+        val f = als(anna) { oeffnen(id) }
+        assertEquals(null, f.stoerung)
+        val ops = f.operationen
+        assertEquals(listOf("$KONTO_ANNA-1", "$KONTO_BEN-1", "$KONTO_ANNA-1", "$KONTO_ANNA-2"), ops.map { it.inhalt.geraet })
+        assertEquals(listOf(1L, 1L, 2L, 1L), ops.map { it.inhalt.nummer })
         assertEquals(0, ops[0].inhalt.vorgaenger.size())
         for (i in 1 until ops.size) assertArrayEquals(ops[i - 1].hash, ops[i].inhalt.vorgaenger.toByteArray())
-        assertEquals(listOf(1_000L to 0, 1_000L to 1, 2_000L to 0), ops.map { it.inhalt.uhr.millis to it.inhalt.uhr.zaehler })
+        assertEquals(listOf(1_000L to 0, 1_000L to 1, 2_000L to 0, 2_000L to 1), ops.map { it.inhalt.uhr.millis to it.inhalt.uhr.zaehler })
     }
 
     @Test
@@ -169,7 +187,7 @@ class FreigabenTest {
         als(anna) { klassischAblegen(id, ben.buendel) }
         // Bens älteres Gerät: derselbe Personenschlüssel, aber kein X-Wing.
         server.konto = KONTO_BEN
-        val f = runBlocking { Freigaben(KONTO_BEN, ben.schluessel, ben.buendel, server, { alle[it]?.buendel }, null).oeffnen(id) }
+        val f = runBlocking { von(ben, "alt", xwing = null).oeffnen(id) }
         assertEquals(Stufe.STUFE_KLASSISCH, f.eigeneStufe)
     }
 
@@ -224,7 +242,7 @@ class FreigabenTest {
         val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
         server.konto = KONTO_BEN
         runBlocking { server.anhaengen(id, NeueOperation("f".repeat(32), byteArrayOf(1, 2, 3))) }
-        als(ben) { anhaengen(id, feld) }
+        als(ben) { aendern(id, listOf(feld)) }
 
         val f = als(anna) { oeffnen(id) }
         assertEquals(listOf(1L, 3L), f.operationen.map { it.nummer })
@@ -237,13 +255,16 @@ class FreigabenTest {
     fun `Operation eines Nicht-Mitglieds zählt nicht`() {
         val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
         val schluessel = als(anna) { oeffnen(id) }.schluessel
+        val vorgaenger = ByteString.copyFrom(als(anna) { oeffnen(id) }.operationen.last().hash)
         val inhalt = OperationInhalt.newBuilder().setOperationId("c".repeat(32)).setFreigabeId(id).setSchluesselVersion(1)
-            .setAbsender(KONTO_CARL).setNummer(1).addAenderungen(FreigabeverwaltungTest.hinzu(KONTO_CARL)).build()
+            .setAbsender(KONTO_CARL).setNummer(1).setVorgaenger(vorgaenger).addAenderungen(FreigabeverwaltungTest.hinzu(KONTO_CARL))
+            .addAenderungen(setze("titel", "von Carl")).build()
         server.freigaben.getValue(id).log += ServerOperation(2, inhalt.operationId, KONTO_CARL, Operationen.versiegeln(inhalt, carl.schluessel, schluessel))
 
         val f = als(anna) { oeffnen(id) }
         assertEquals(listOf(KONTO_ANNA, KONTO_BEN), f.verwaltung.mitglieder)
         assertEquals(listOf(2L), f.verwaltung.abgelehnt.map { it.nummer })
+        assertEquals(null, f.feld("titel"))
     }
 
     @Test
@@ -320,6 +341,21 @@ class FreigabenTest {
             Unzulaessig("klassischer Umschlag für ein Nicht-Mitglied", "ist nicht Mitglied", { als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_KLASSISCH) } }) {
                 als(anna) { klassischAblegen(it, carl.buendel) }
             },
+            Unzulaessig("Verwaltungsänderung über aendern", "keine inhaltliche Änderung", { xwingMitBen() }) {
+                als(anna) { aendern(it, listOf(FreigabeverwaltungTest.hinzu(KONTO_CARL))) }
+            },
+            Unzulaessig("entfernen eines Elements, das nicht in der Liste ist", "nicht in der Liste", { xwingMitBen() }) {
+                als(anna) { aendern(it, listOf(entfernen(oeffnen(it), "punkte", "x"))) }
+            },
+        )
+
+        @JvmStatic
+        fun schreibwege() = listOf(
+            GestoertesSchreiben("aendern") { als(anna) { aendern(it, listOf(feld)) } },
+            GestoertesSchreiben("aufnehmen") { als(anna) { aufnehmen(it, carl.buendel) } },
+            GestoertesSchreiben("herabstufen") { als(anna) { herabstufen(it) } },
+            GestoertesSchreiben("zustimmen") { als(anna) { zustimmen(it, letzteHerabstufung) } },
+            GestoertesSchreiben("klassischAblegen") { als(anna) { klassischAblegen(it, ben.buendel) } },
         )
     }
 
@@ -337,5 +373,102 @@ class FreigabenTest {
         val erste = als(ben) { oeffnen(id) }.operationen.first()
         assertEquals(KONTO_ANNA, erste.absender)
         assertEquals(Aenderung.ArtCase.ANGELEGT, erste.inhalt.aenderungenList.single().artCase)
+    }
+
+    // --- B3c: Log-Prüfung und Inhalt ---------------------------------------
+
+    private fun hinzu(element: String, wert: String): Aenderung = Aenderung.newBuilder()
+        .setElementHinzugefuegt(ElementHinzugefuegt.newBuilder().setListe("punkte").setElementId(element).setWert(ByteString.copyFromUtf8(wert)))
+        .build()
+
+    private fun setze(pfad: String, wert: String): Aenderung =
+        Aenderung.newBuilder().setFeldGesetzt(FeldGesetzt.newBuilder().setPfad(pfad).setWert(ByteString.copyFromUtf8(wert))).build()
+
+    private fun GeoeffneteFreigabe.feld(pfad: String) = inhalt.felder[pfad]?.wert?.toString(Charsets.UTF_8)
+
+    private fun GeoeffneteFreigabe.punkte() = inhalt.listen["punkte"].orEmpty().mapValues { it.value.wert.toString(Charsets.UTF_8) }
+
+    @Test
+    fun `beide sehen denselben gemischten Inhalt`() {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_KLASSISCH) }
+        als(anna) { aendern(id, listOf(setze("titel", "Müll"), hinzu("a", "gelb"))) }
+        uhr = 2_000
+        als(ben) { aendern(id, listOf(setze("titel", "Müll raus"), hinzu("b", "blau"))) }
+        als(anna) { aendern(id, listOf(entfernen(oeffnen(id), "punkte", "a"))) }
+
+        for (p in listOf(anna, ben)) {
+            val f = als(p) { oeffnen(id) }
+            assertEquals("Müll raus", f.feld("titel"))
+            assertEquals(mapOf("b" to "blau"), f.punkte())
+        }
+    }
+
+    // KRITISCH (E-B3-7): Anna entfernt „a“, während Ben es gleichzeitig neu
+    // hinzufügt. Annas Entfernen kannte Bens Hinzufügung nicht; „a“ bleibt.
+    @Test
+    fun `gleichzeitiges Hinzufügen überlebt das Entfernen`() {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_KLASSISCH) }
+        als(ben) { aendern(id, listOf(hinzu("a", "alt"))) }
+        val annasSicht = als(anna) { oeffnen(id) }
+        als(ben) { aendern(id, listOf(hinzu("a", "neu"))) }
+        als(anna) { aendern(id, listOf(entfernen(annasSicht, "punkte", "a"))) }
+
+        assertEquals(mapOf("a" to "neu"), als(anna) { oeffnen(id) }.punkte())
+    }
+
+    // KRITISCH (B3-5): Der Server lässt Annas letzte Operation weg. Ben merkt
+    // das nicht (sie könnte noch unterwegs sein), aber Anna: Ihr Gerät weiß, was
+    // der Server angenommen hat, und schreibt nicht weiter.
+    @Test
+    fun `Anna merkt, wenn der Server ihre eigene Operation weglässt`() {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_KLASSISCH) }
+        als(anna) { aendern(id, listOf(setze("titel", "abgesagt"))) }
+        val log = server.freigaben.getValue(id).log
+        log.removeAt(log.lastIndex)
+
+        val f = als(anna) { oeffnen(id) }
+        val stoerung = f.stoerung!!
+        assertTrue(stoerung.grund.contains("fehlt im Log"), stoerung.grund)
+        assertEquals(null, als(ben) { oeffnen(id) }.stoerung)
+        assertThrows<LogGestoert> { als(anna) { aendern(id, listOf(feld)) } }
+        assertEquals(1, log.size)
+    }
+
+    // KRITISCH (B3-5): Der Server vertauscht Annas und Bens Operation. Bens nennt
+    // Annas als Vorgänger, die jetzt dahinter steht. Ab da zählt nichts mehr.
+    @Test
+    fun `vertauschte Operationen stören das Log, ab dort zählt nichts`() {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_KLASSISCH) }
+        als(anna) { aendern(id, listOf(setze("titel", "A"))) }
+        als(ben) { aendern(id, listOf(setze("titel", "B"))) }
+        val log = server.freigaben.getValue(id).log
+        val (a, b) = log[1] to log[2]
+        log[1] = ServerOperation(2, b.operationId, b.absender, b.chiffrat)
+        log[2] = ServerOperation(3, a.operationId, a.absender, a.chiffrat)
+
+        val f = als(ben) { oeffnen(id) }
+        assertEquals(2L, f.stoerung?.nummer)
+        assertEquals(null, f.feld("titel"))
+        assertEquals(3, f.operationen.size)
+    }
+
+    class GestoertesSchreiben(private val name: String, val versuch: FreigabenTest.(String) -> Unit) {
+        override fun toString() = name
+    }
+
+    // KRITISCH (E-B3-6): In ein gestörtes Log schreibt das Gerät nichts mehr,
+    // über keinen Weg, bis es wieder passt.
+    @ParameterizedTest
+    @MethodSource("schreibwege")
+    fun `schreibt nicht in ein gestörtes Log`(fall: GestoertesSchreiben) {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
+        letzteHerabstufung = als(anna) { herabstufen(id) }
+        als(anna) { aendern(id, listOf(feld)) }
+        val f = server.freigaben.getValue(id)
+        f.log.removeAt(f.log.lastIndex)
+        val vorher = f.log.size to f.umschlaege.size
+
+        assertThrows<LogGestoert> { fall.versuch(this, id) }
+        assertEquals(vorher, f.log.size to f.umschlaege.size)
     }
 }

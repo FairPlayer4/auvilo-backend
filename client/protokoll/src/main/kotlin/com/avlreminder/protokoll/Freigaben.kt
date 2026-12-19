@@ -2,6 +2,7 @@ package com.avlreminder.protokoll
 
 import com.avlreminder.protokoll.inhalt.v1.Aenderung
 import com.avlreminder.protokoll.inhalt.v1.Angelegt
+import com.avlreminder.protokoll.inhalt.v1.ElementEntfernt
 import com.avlreminder.protokoll.inhalt.v1.Herabgestuft
 import com.avlreminder.protokoll.inhalt.v1.Mitglied
 import com.avlreminder.protokoll.inhalt.v1.MitgliedHinzugefuegt
@@ -38,6 +39,13 @@ class HerabstufungNoetig(grund: String) : Exception(grund)
  */
 class FreigabeAktionUnzulaessig(grund: String) : Exception(grund)
 
+/**
+ * Das Log der Freigabe passt nicht zusammen (B3-5): Dieses Gerät schreibt nicht
+ * mehr hinein, bis es wieder passt. Die App zeigt einen Hinweis und schickt ein
+ * Diagnose-Ereignis (ohne Inhalt).
+ */
+class LogGestoert(val stoerung: Logstoerung) : Exception("Log der Freigabe gestört: ${stoerung.grund}")
+
 /** Eine Operation, wie sie zum Server geht (freigaben.proto, NeueOperation). */
 class NeueOperation(val operationId: String, val chiffrat: ByteArray)
 
@@ -66,16 +74,21 @@ interface FreigabenServer {
     suspend fun operationenHolen(freigabeId: String, ab: Long): List<ServerOperation>
 }
 
-/** Eine geöffnete Freigabe: Schlüssel, geprüftes Log und daraus der Verwaltungsstand. */
+/** Eine geöffnete Freigabe: Schlüssel, geprüftes Log und daraus Verwaltung und Inhalt. */
 class GeoeffneteFreigabe internal constructor(
     val freigabeId: String,
+    /** Der Verwaltungsstand aus den Operationen vor einer [stoerung]. */
     val verwaltung: Freigabeverwaltung,
-    /** Alle lesbaren Operationen in der Reihenfolge des Servers. */
+    /** Alle lesbaren Operationen in der Reihenfolge des Servers, auch die nach einer [stoerung]. */
     val operationen: List<GeleseneOperation>,
     /** Operationen, die sich nicht öffnen ließen (Chiffrat, Signatur, IDs); sie zählen nicht. */
     val nichtLesbar: List<AbgelehnteOperation>,
     /** Mit welcher Stufe der eigene Umschlag verpackt war. */
     val eigeneStufe: Stufe,
+    /** Lücke oder getrennter Verlauf im Log (B3-5); null, wenn alles passt. */
+    val stoerung: Logstoerung?,
+    /** Der gemischte Inhalt aus den angenommenen Operationen vor einer [stoerung] (E-B3-7). */
+    val inhalt: Freigabeinhalt,
     internal val schluessel: SymmetrischerSchluessel,
     internal val version: Int,
 )
@@ -83,14 +96,18 @@ class GeoeffneteFreigabe internal constructor(
 /**
  * Abläufe für Freigaben (E-B3-4 bis E-B3-6), für App und Test-Client.
  *
+ * @param geraet Geräte-ID dieses Geräts (Geräte-Log); die Nummer der Operationen zählt je Gerät.
+ * @param eigene wo sich dieses Gerät seine letzte angenommene Operation je Freigabe merkt.
  * @param buendelVon geprüfte Bündel der Kontakte (das eigene kennt die Klasse selbst).
  * @param xwing null auf Geräten ohne X-Wing (unter Android 17, Test-Client).
  */
 class Freigaben(
     private val eigenesKonto: String,
+    private val geraet: String,
     private val person: Personenschluessel,
     private val eigenesBuendel: Personenbuendel,
     private val server: FreigabenServer,
+    private val eigene: EigeneOperationenAblage,
     buendelVon: (String) -> Personenbuendel?,
     private val xwing: XwingVerfahren?,
     private val jetzt: () -> Long = System::currentTimeMillis,
@@ -124,7 +141,8 @@ class Freigaben(
         val angelegt = Angelegt.newBuilder().setStufe(stufe)
             .addAllMitglieder(alle.map { Mitglied.newBuilder().setKontoId(it.kontoId).setRolle(Rolle.ROLLE_MITGLIED).build() })
         val erste = operation(freigabeId, null, listOf(Aenderung.newBuilder().setAngelegt(angelegt).build()), schluessel)
-        server.anlegen(freigabeId, alle.map { it.kontoId }, umschlaege, erste)
+        // Die erste Operation merkt sich das Gerät nicht: Fehlt sie, lässt sich die Freigabe gar nicht öffnen.
+        server.anlegen(freigabeId, alle.map { it.kontoId }, umschlaege, erste.neu)
         return freigabeId
     }
 
@@ -155,9 +173,14 @@ class Freigaben(
                         nichtLesbar += AbgelehnteOperation(op.nummer, f.message ?: "nicht lesbar")
                     }
                 }
-                val verwaltung = Freigabeverwaltung.aus(gelesen)
+                // KRITISCH (B3-5): Nach einer Lücke oder einem getrennten Verlauf zählt nichts mehr.
+                val stoerung = Logpruefung.pruefen(gelesen, Logpruefung.Strom(eigenesKonto, geraet), eigene.laden(freigabeId))
+                val gueltig = stoerung?.nummer?.let { n -> gelesen.filter { it.nummer < n } } ?: gelesen
+                val verwaltung = Freigabeverwaltung.aus(gueltig)
                 verwaltung.pruefeUmschlag(e)
-                return GeoeffneteFreigabe(freigabeId, verwaltung, gelesen, nichtLesbar, e.stufe, e.schluessel, e.version)
+                val abgelehnt = verwaltung.abgelehnt.map { it.nummer }.toSet()
+                val inhalt = Freigabeinhalt.aus(gueltig.filter { it.nummer !in abgelehnt })
+                return GeoeffneteFreigabe(freigabeId, verwaltung, gelesen, nichtLesbar, e.stufe, stoerung, inhalt, e.schluessel, e.version)
             } catch (f: UmschlagUngueltig) {
                 letzterFehler = f
             } catch (f: UmschlagNichtErlaubt) {
@@ -177,13 +200,13 @@ class Freigaben(
      *   Herabstufung, wenn [neu] oder dieses Gerät kein X-Wing kann.
      */
     suspend fun aufnehmen(freigabeId: String, neu: Personenbuendel): Long {
-        val f = oeffnen(freigabeId)
+        val f = zumSchreiben(freigabeId)
         if (f.verwaltung.istMitglied(neu.kontoId)) throw FreigabeAktionUnzulaessig("${neu.kontoId} ist schon Mitglied")
         val stufe = stufeFuer(f, neu)
         val umschlag = Umschlaege.verpacken(f.schluessel, freigabeId, f.version, neu, stufe, person, eigenesKonto, xwing)
         val m = Mitglied.newBuilder().setKontoId(neu.kontoId).setRolle(Rolle.ROLLE_MITGLIED)
         val op = operation(f, Aenderung.newBuilder().setMitgliedHinzugefuegt(MitgliedHinzugefuegt.newBuilder().setMitglied(m)).build())
-        return server.mitgliedHinzufuegen(freigabeId, neu.kontoId, umschlag, op)
+        return server.mitgliedHinzufuegen(freigabeId, neu.kontoId, umschlag, op.neu).also { eigene.speichern(freigabeId, op.eigene) }
     }
 
     /**
@@ -193,22 +216,22 @@ class Freigaben(
      * sonst lehnen alle Geräte die Operation ab (Cloud-Test B3b-1).
      */
     suspend fun herabstufen(freigabeId: String): String {
-        val f = oeffnen(freigabeId)
+        val f = zumSchreiben(freigabeId)
         if (f.verwaltung.stufe != Stufe.STUFE_XWING) throw FreigabeAktionUnzulaessig("Nur eine X-Wing-Freigabe lässt sich herabstufen")
         if (f.verwaltung.klassischErlaubt) throw FreigabeAktionUnzulaessig("Die Freigabe ist schon herabgestuft")
         val op = operation(f, Aenderung.newBuilder().setHerabgestuft(Herabgestuft.getDefaultInstance()).build())
-        server.anhaengen(freigabeId, op)
-        return op.operationId
+        senden(freigabeId, op)
+        return op.neu.operationId
     }
 
     /** Stimmt der Herabstufung [herabstufung] (operation_id) zu. */
     suspend fun zustimmen(freigabeId: String, herabstufung: String) {
-        val f = oeffnen(freigabeId)
+        val f = zumSchreiben(freigabeId)
         val h = f.verwaltung.herabstufungen.firstOrNull { it.operationId == herabstufung }
             ?: throw FreigabeAktionUnzulaessig("Herabstufung $herabstufung steht nicht im Log")
         if (eigenesKonto !in h.noetig) throw FreigabeAktionUnzulaessig("Bei der Herabstufung war dieses Konto nicht Mitglied")
         val op = operation(f, Aenderung.newBuilder().setZugestimmt(Zugestimmt.newBuilder().setHerabstufung(herabstufung)).build())
-        server.anhaengen(freigabeId, op)
+        senden(freigabeId, op)
     }
 
     /**
@@ -216,17 +239,51 @@ class Freigaben(
      * Mitglied [fuer] ab (z. B. für dessen älteres Gerät).
      */
     suspend fun klassischAblegen(freigabeId: String, fuer: Personenbuendel) {
-        val f = oeffnen(freigabeId)
+        val f = zumSchreiben(freigabeId)
         if (!f.verwaltung.istMitglied(fuer.kontoId)) throw FreigabeAktionUnzulaessig("${fuer.kontoId} ist nicht Mitglied")
         if (!f.verwaltung.klassischErlaubt) throw HerabstufungNoetig("Die Freigabe ist nicht herabgestuft")
         server.umschlagAblegen(freigabeId, Umschlaege.verpacken(f.schluessel, freigabeId, f.version, fuer, Stufe.STUFE_KLASSISCH, person, eigenesKonto, xwing))
     }
 
-    /** Hängt eine Operation mit [aenderung] an (für Inhalte ab B3c und Tests). */
-    suspend fun anhaengen(freigabeId: String, aenderung: Aenderung): Long {
-        val f = oeffnen(freigabeId)
-        return server.anhaengen(freigabeId, operation(f, aenderung))
+    /**
+     * Hängt eine Operation mit den inhaltlichen [aenderungen] an (E-B3-7).
+     * Verwaltungsänderungen gehen über [aufnehmen], [herabstufen] und [zustimmen].
+     *
+     * @return Nummer der Operation im Log.
+     * @throws LogGestoert bei Lücke oder getrenntem Verlauf.
+     */
+    suspend fun aendern(freigabeId: String, aenderungen: List<Aenderung>): Long {
+        require(aenderungen.isNotEmpty()) { "Keine Änderung" }
+        val f = zumSchreiben(freigabeId)
+        for (a in aenderungen) {
+            if (a.artCase !in INHALT) throw FreigabeAktionUnzulaessig("${a.artCase} ist keine inhaltliche Änderung")
+        }
+        return senden(freigabeId, operation(f.freigabeId, f, aenderungen, f.schluessel))
     }
+
+    /**
+     * Entfernt das Element [elementId] aus [liste]: nennt die Hinzufügungen, die
+     * dieses Gerät gerade sieht (E-B3-7). Eine gleichzeitige Hinzufügung bleibt.
+     *
+     * @throws FreigabeAktionUnzulaessig wenn das Element nicht (mehr) in der Liste ist.
+     */
+    fun entfernen(f: GeoeffneteFreigabe, liste: String, elementId: String): Aenderung {
+        val element = f.inhalt.listen[liste]?.get(elementId)
+            ?: throw FreigabeAktionUnzulaessig("Element $elementId ist nicht in der Liste $liste")
+        return Aenderung.newBuilder().setElementEntfernt(
+            ElementEntfernt.newBuilder().setListe(liste).setElementId(elementId).addAllHinzufuegungen(element.hinzufuegungen.sorted()),
+        ).build()
+    }
+
+    /** Öffnet die Freigabe zum Schreiben. @throws LogGestoert */
+    private suspend fun zumSchreiben(freigabeId: String): GeoeffneteFreigabe {
+        val f = oeffnen(freigabeId)
+        f.stoerung?.let { throw LogGestoert(it) }
+        return f
+    }
+
+    private suspend fun senden(freigabeId: String, op: Gebaut): Long =
+        server.anhaengen(freigabeId, op.neu).also { eigene.speichern(freigabeId, op.eigene) }
 
     private fun stufeFuer(f: GeoeffneteFreigabe, neu: Personenbuendel): Stufe = when {
         neu.kannXwing && kannXwing -> Stufe.STUFE_XWING
@@ -247,16 +304,23 @@ class Freigaben(
 
     private fun operation(f: GeoeffneteFreigabe, aenderung: Aenderung) = operation(f.freigabeId, f, listOf(aenderung), f.schluessel)
 
+    /** Eine gebaute Operation: was zum Server geht und was sich dieses Gerät danach merkt. */
+    private class Gebaut(val neu: NeueOperation, val eigene: EigeneOperation)
+
     /**
-     * Baut eine Operation nach E-B3-6: Nummer je Absender, Vorgänger = letzte
+     * Baut eine Operation nach E-B3-6: Nummer je Gerät, Vorgänger = letzte
      * bekannte Operation, Uhr nie kleiner als die größte bekannte (HLC, S3).
+     *
+     * KRITISCH: Die Uhr springt nie zurück, auch wenn die Uhr dieses Geräts
+     * nachgeht. Sonst verlöre eine spätere Änderung gegen eine frühere, die das
+     * Gerät schon gesehen hat (Last-Writer-Wins).
      */
     private fun operation(
         freigabeId: String,
         f: GeoeffneteFreigabe?,
         aenderungen: List<Aenderung>,
         schluessel: SymmetrischerSchluessel,
-    ): NeueOperation {
+    ): Gebaut {
         val bekannt = f?.operationen.orEmpty()
         val groesste = bekannt.map { it.inhalt.uhr }.maxWithOrNull(compareBy<Uhr>({ it.millis }, { it.zaehler }))
         val millis = jetzt()
@@ -270,12 +334,13 @@ class Freigaben(
             .setFreigabeId(freigabeId)
             .setSchluesselVersion(f?.version ?: VERSION)
             .setAbsender(eigenesKonto)
-            .setNummer(bekannt.count { it.absender == eigenesKonto } + 1L)
+            .setGeraet(geraet)
+            .setNummer(bekannt.count { it.absender == eigenesKonto && it.inhalt.geraet == geraet } + 1L)
             .setVorgaenger(ByteString.copyFrom(bekannt.lastOrNull()?.hash ?: ByteArray(0)))
             .setUhr(uhr)
             .addAllAenderungen(aenderungen)
             .build()
-        return NeueOperation(inhalt.operationId, Operationen.versiegeln(inhalt, person, schluessel))
+        return Gebaut(NeueOperation(inhalt.operationId, Operationen.versiegeln(inhalt, person, schluessel)), EigeneOperation(inhalt.nummer, inhalt.operationId))
     }
 
     /** 128 Bit Zufall als 32 Zeichen 0-9a-f (Freigabe- und Operation-IDs). */
@@ -284,5 +349,8 @@ class Freigaben(
     private companion object {
         /** Schlüsselversion; bis zur Rotation (B4) immer 1. */
         const val VERSION = 1
+
+        /** Was [aendern] annimmt. */
+        val INHALT = setOf(Aenderung.ArtCase.FELD_GESETZT, Aenderung.ArtCase.ELEMENT_HINZUGEFUEGT, Aenderung.ArtCase.ELEMENT_ENTFERNT)
     }
 }

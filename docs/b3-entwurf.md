@@ -335,8 +335,63 @@ Festgelegt, wo der Entwurf offen war:
   Tagesgrenzen erreicht nur ein Fehler oder ein Angriff.
 - **Bekannte Grenze:** Wer eine Konto-ID kennt, kann das Konto ungefragt in
   Freigaben aufnehmen und so dessen 100 Plätze füllen (bei 20 neuen Freigaben am Tag
-  in fünf Tagen). Abhilfe kommt mit dem Austreten in B3c; bis zur Sicherheitsphase
-  kennen nur Kevins eigene Konten die IDs.
+  in fünf Tagen). Abhilfe kommt mit dem Austreten in B4 (hier stand zuerst B3c, das
+  widersprach „Bekannte Grenzen“); bis zur Sicherheitsphase kennen nur Kevins eigene
+  Konten die IDs.
+
+### B3c im Einzelnen (festgelegt 2026-12-19)
+Nur `protokoll` und Test-Client; der Server bleibt, wie er ist (er speichert die
+Operationen als Chiffrat). Konto löschen (E-B3-9) war schon in B3b vollständig.
+- **Nummer je Gerät statt je Absender** (Abweichung von E-B3-6): Neues Feld
+  `geraet` in der Operation (Geräte-ID aus dem Geräte-Log); die Nummer zählt je
+  Konto *und* Gerät. Sonst vergäben zwei eigene Geräte, die gleichzeitig schreiben,
+  dieselbe Nummer, und das sähe aus wie eine Manipulation des Servers. Operationen
+  aus B3b haben kein Gerät; sie zählen je Konto weiter wie bisher.
+- **Log-Prüfung (`Logpruefung`, KRITISCH)** bei jedem Öffnen, in der Reihenfolge
+  des Servers: (1) die Nummern eines Geräts laufen ab 1 ohne Lücke und ohne
+  Wiederholung; (2) der Vorgänger steht weiter vorn im Log, leer nur bei der ersten
+  Operation; (3) der Vorgänger liegt nicht vor der vorigen Operation desselben
+  Geräts; (4) die letzte eigene Operation, die der Server angenommen hat, steht im
+  Log. Dafür merkt sich jedes Gerät je Freigabe seine letzte angenommene Operation
+  (`EigeneOperationenAblage`, nur lokal); ohne das fiele Weglassen am Ende nie auf.
+- **„Statt weiterzumachen“** heißt: Ab der ersten Störung zählt nichts mehr für
+  Verwaltung und Inhalt (davor alles), und das Gerät schreibt nicht mehr in die
+  Freigabe (`LogGestoert`, auf allen Schreibwegen). Der Test-Client warnt; Hinweis
+  und Diagnose-Ereignis kommen mit der App (B3d). Die Prüfung läuft bei jedem
+  Öffnen neu: Liefert der Server das Fehlende nach, ist die Störung weg.
+- **Mischen (`Freigabeinhalt`, E-B3-7):** `FeldGesetzt` nach Last-Writer-Wins in
+  der Reihenfolge Uhr (Millisekunden, Zähler), Konto-ID, `operation_id`, Stelle in
+  der Operation. So ist die Ordnung auf allen Geräten gleich und vollständig, auch
+  bei gleicher Uhr im selben Konto. Listen als Menge (OR-Set): Eine Hinzufügung
+  ist durch ihre `operation_id` bestimmt. `ElementEntfernt` nennt im neuen Feld
+  `hinzufuegungen` die Hinzufügungen, die das Gerät gesehen hat, und nimmt nur
+  diese weg; eine gleichzeitige bleibt. Ein Element ändern heißt: es mit derselben
+  Element-ID neu hinzufügen; es gilt der Wert der jüngsten verbliebenen
+  Hinzufügung. Operationen, die die Verwaltung ablehnt (z. B. eines
+  Nicht-Mitglieds), zählen für den Inhalt nicht.
+- **Uhr:** Die Hybrid Logical Clock baut `Freigaben` schon seit B3b (nie kleiner
+  als die größte bekannte Uhr); B3c sichert das mit Test und Mutante ab. Eine
+  Geräteuhr weit in der Zukunft zieht die Uhren aller mit, bricht aber die Ordnung
+  nicht. Ein Mitglied, das mit falscher Uhr immer gewinnt, könnte ohnehin jedes
+  Feld überschreiben; das ist keine neue Erlaubnis.
+- **Schnittstelle in `protokoll`:** `Freigaben.aendern(freigabe, änderungen)` nur
+  für Inhalte (ersetzt `anhaengen`), `Freigaben.entfernen(geöffnet, liste,
+  element)` baut das Entfernen mit den gesehenen Hinzufügungen;
+  `GeoeffneteFreigabe.inhalt` und `.stoerung`.
+- **Test-Client:** `freigabe-feld`, `freigabe-element`, `freigabe-entfernen`;
+  `freigabe` zeigt Gerät je Operation, den gemischten Inhalt und eine Störung.
+  Die letzten eigenen Operationen liegen in `eigene-<gerät>.json`.
+- **Nicht erkennbar** (bekannte Grenze): Hält der Server die neuesten Operationen
+  eines anderen zurück, merkt das niemand, bis eine spätere Operation sie als
+  Vorgänger nennt oder der Absender selbst nachsieht. Ohne zweiten Kanal zwischen
+  den Mitgliedern geht das nicht.
+- **Gefunden, für B3d:** Wer ein Mitglied nicht als Kontakt hat (Einladen geht
+  nur mit Kontakt, E-B3-4), kann dessen Operationen nicht prüfen; ab drei
+  Personen meldet die Log-Prüfung dann eine Störung, sobald jemand eine solche
+  Operation als Vorgänger nennt. Vorschlag: Der Einladende schreibt den
+  Fingerabdruck des Neuen in `MitgliedHinzugefuegt` (signiert), die anderen holen
+  dessen Bündel vom Server und prüfen es daran. Bei zwei Personen tritt das nicht
+  auf.
 
 ## Schnittstelle (neu, Entwurf)
 Alle Aufrufe brauchen eine Sitzung von einem **freigeschalteten** Gerät; sonst
@@ -400,7 +455,8 @@ Checkliste zum Zurücksetzen ([b2b-entwurf.md](b2b-entwurf.md), Punkt 2).
   Ablehnungsfall; `// KRITISCH:` für E-B3-1 (Version, X-Wing verschwindet), E-B3-4
   (Umschlag-Signatur, Zusammenhang), E-B3-5 (Herabstufung), E-B3-6 (Lücken,
   getrennte Verläufe).
-- **Mischen:** Eigenschaftstest mit zufälligen Reihenfolgen und gleichen Uhren.
+- **Mischen:** Eigenschaftstest mit zufälligen Reihenfolgen und gleichen Uhren
+  (`FreigabeinhaltTest`, 20 zufällige Mengen mit je 25 Reihenfolgen).
 - **X-Wing:** Emulator API 37 und API 34 im eigenen CI-Job der App (Frage 5 (b)),
   dazu Testvektoren aus Go (`crypto/hpke`, `MLKEM768X25519`).
 - **Cloud-Test** am Ende jedes Schritts mit App-Konto und Zweitkonto bzw.
