@@ -289,6 +289,9 @@ Aufgeteilt in zwei Teile, damit das Backend für sich fertig, geprüft und deplo
   Schlüssel), lokal und im CI-Job „X-Wing“. Was auf der JVM geht, prüft
   `TinkXwingTest` (Robolectric). In die Oberfläche (Teilen einschalten, `kann_xwing`
   im Geräte-Log, Hinweis für ältere Geräte) kommt es mit B3d.
+  **Backend-Teil deployt am 2026-12-19** (PR #15, `server-00032-dm4`). Geprüft: der
+  neue Endpunkt antwortet ohne Sitzung mit 401. Einen Rundlauf mit echtem Schlüssel
+  gibt es erst mit der App, weil der Test-Client auf der JVM kein X-Wing hat.
 
 **Weg A: Ablage des X-Wing-Schlüssels** (entschieden 2026-12-18, löst Frage 5 (d)
 „ins Schlüssel-Backup“ ab). Das Schlüssel-Backup kann kein Gerät ändern (es
