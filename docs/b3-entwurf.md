@@ -278,6 +278,17 @@ Aufgeteilt in zwei Teile, damit das Backend für sich fertig, geprüft und deplo
 - **B3b-2 (App-Repo, mit kleinem Backend-Teil):** X-Wing-Verfahren über Tink ab
   Android 17 mit Laufzeitprüfung, X-Wing-Schlüssel erzeugen und ablegen (Weg A),
   Emulator-Job API 37/34, Testvektoren aus Go (`crypto/hpke`).
+  **App-Teil umgesetzt am 2026-12-19** (App-Repo, `develop`): `TinkXwing` in
+  `app/…/cloud/` ist die `XwingPlattform` (HPKE mit X-Wing, HKDF-SHA256,
+  ChaCha20-Poly1305, Tink-Präfix). Ein Gerät kann X-Wing nur ab API 37 *und* wenn ein
+  Probelauf mit frischem Schlüssel gelingt. `laden` nimmt nur ein Keyset mit genau
+  einem privaten X-Wing-Schlüssel, `verpacken` nur einen öffentlichen. Getestet in
+  `TinkXwingGeraetTest` auf dem Emulator API 37 (Rundlauf, Go-Testvektoren aus
+  `tools/xwing-vektoren`, Ablehnungen, `XwingSchluessel.besorgen` mit zwei Geräten,
+  Umschlag mit Stufe X-Wing) und API 34 (gilt als älteres Gerät, erzeugt keinen
+  Schlüssel), lokal und im CI-Job „X-Wing“. Was auf der JVM geht, prüft
+  `TinkXwingTest` (Robolectric). In die Oberfläche (Teilen einschalten, `kann_xwing`
+  im Geräte-Log, Hinweis für ältere Geräte) kommt es mit B3d.
 
 **Weg A: Ablage des X-Wing-Schlüssels** (entschieden 2026-12-18, löst Frage 5 (d)
 „ins Schlüssel-Backup“ ab). Das Schlüssel-Backup kann kein Gerät ändern (es

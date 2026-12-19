@@ -604,7 +604,8 @@ tragen die Tests die Spezifikation. Anleitung zum Review: [go-review.md](go-revi
      läuft auf `main` und bei PRs nach `main` immer, sonst nur, wenn sich die
      Kryptografie ändert (`protokoll`, Krypto-Adapter der App). Dazu Testvektoren
      aus Go (`crypto/hpke`, `MLKEM768X25519`). Für den Fallback läuft derselbe Job
-     zusätzlich auf API 34.
+     zusätzlich auf API 34. Umgesetzt am 2026-12-19: Job „X-Wing“ in der App-CI
+     (`TinkXwingGeraetTest`, Vektoren aus `tools/xwing-vektoren` der App).
 
    - (c) **Entschieden 2026-12-18, mit dem Fallback angepasst:** Der
      Personenschlüssel bekommt zum Entpacken einen zusätzlichen X-Wing-Schlüssel.
