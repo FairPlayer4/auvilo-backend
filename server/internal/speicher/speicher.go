@@ -210,8 +210,15 @@ type Speicher interface {
 	// BackupHolen liefert das Backup des Kontos oder ErrNichtGefunden.
 	BackupHolen(ctx context.Context, kontoID string) (Backup, error)
 
-	// BackupLoeschen entfernt das Backup des Kontos samt Freischaltschlüssel. Gibt es keins, ist das
-	// kein Fehler. Danach beginnt ein neues Backup wieder mit Version 1.
+	// BackupLoeschen entfernt das Backup des Kontos samt Freischaltschlüssel und
+	// den abgelegten X-Wing-Schlüssel (personen.go). Gibt es keins, ist das kein
+	// Fehler. Danach beginnt ein neues Backup wieder mit Version 1.
+	//
+	// KRITISCH: Den X-Wing-Schlüssel mit, und zwar zuerst. Nach einem Neuanfang
+	// mit neuem Tresorschlüssel wäre der alte nicht mehr lesbar, und weil der
+	// Platz nur einmal beschreibbar ist, käme kein neuer hinein. Bricht es
+	// zwischen beiden ab, ist noch das Backup da, und ein Wiederholen löscht
+	// den Rest.
 	BackupLoeschen(ctx context.Context, kontoID string) error
 
 	// Konto löschen (docs/anforderungen.md, B1 in Kap. 3.5; konto.proto). Ein

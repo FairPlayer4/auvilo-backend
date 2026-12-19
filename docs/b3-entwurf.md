@@ -234,18 +234,30 @@ Geräte-Log und Löschen bei Konto löschen (E-B3-9). Deployt am 2026-12-18 (PR 
   (das eigene Gerät vorher, ein fremdes danach); `anmelden` veröffentlicht das
   Bündel und trägt das Gerät ein, wenn es fehlt. `kann_xwing` ist dort immer falsch.
 
-**B3b-1 umgesetzt (2026-12-18, develop, noch nicht deployt):** `FreigabeDienst`
+**B3b-1 umgesetzt und deployt (2026-12-18, PR #14, `server-00031-hkm`):** `FreigabeDienst`
 im Server mit Grenzen und Tageskontingenten, Konto löschen für Freigaben; in
 `protokoll` Umschläge (`Umschlaege`), Operationen (`Operationen`), die Verwaltung
 aus dem signierten Log (`Freigabeverwaltung`, E-B3-5) und der Ablauf
 (`Freigaben`); Adapter `ServerFreigaben`; Test-Client `freigabe-*` (nur klassisch).
+**In der Cloud getestet am 2026-12-18** mit dem Test-Client, Testkonto (`cloud-pc`)
+und Zweitkonto (`zweit`), Sitzungen mit dem Geräteschlüssel erneuert: klassische
+Freigabe angelegt, beide schreiben, beide lesen alle Operationen (Signatur und
+Entschlüsselung geprüft, Mitglieder aus dem signierten Log stimmen mit dem Server
+überein). Abgelehnt: Aufnehmen eines Mitglieds, Nicht-Kontakt bei Anlegen und
+Aufnehmen, doppeltes Mitglied, Zustimmen ohne Herabstufung, unbekannte Freigabe
+(nicht gefunden). **Gefunden:** Eine klassische Freigabe ließ sich herabstufen. Die
+anderen Geräte lehnten die Operation ab (Warnung, sie zählt nicht), aber der Client
+hätte sie nicht senden dürfen. Jetzt prüft `Freigaben` vor dem Senden mit den Regeln
+der Verwaltung und wirft `FreigabeAktionUnzulaessig` (auch statt der Stacktraces
+bei „schon Mitglied“ und „nicht im Log“). Die Test-Freigabe behält die abgelehnte
+Operation 4. Nicht in der Cloud getestet: Aufnehmen (kein drittes Konto), X-Wing und
+die Herabstufung selbst (Test-Client nur klassisch; kommt mit der App in B3b-2).
 Abweichungen und Ergänzungen:
 - **X-Wing als Schnittstelle `XwingVerfahren`:** `protokoll` verpackt und prüft,
   das Verfahren selbst liefert die App (B3b-2). Die JVM-Tests nehmen dafür HPKE mit
   P-256 (`ErsatzXwing`), damit eine vertauschte Stufe auffällt.
-- **X-Wing-Feld im Schlüssel-Backup schon in B3b-1** (`person_entpacken_xwing`,
-  Frage 5 (e)): Der Test-Client schreibt es unverändert zurück; erzeugen und lesen
-  kommt mit B3b-2.
+- ~~X-Wing-Feld im Schlüssel-Backup schon in B3b-1~~ (`person_entpacken_xwing`):
+  in B3b-2 wieder entfernt, siehe „Weg A“ unten.
 - **Wer einen Umschlag öffnet, prüft ihn am Log:** Er gilt nur, wenn sich damit die
   erste Operation öffnen lässt, der Absender laut Log Mitglied ist und eine
   klassische Stufe in einer X-Wing-Freigabe vollständig herabgestuft ist.
@@ -263,9 +275,37 @@ Aufgeteilt in zwei Teile, damit das Backend für sich fertig, geprüft und deplo
 - **B3b-1 (dieses Repo):** `FreigabeDienst` im Server, Umschlag mit Bindung und
   Signatur, Operationen, Verwaltung mit Stufe und Herabstufung in `protokoll`,
   Befehle im Test-Client (nur klassisch), Konto löschen für Freigaben.
-- **B3b-2 (App-Repo):** X-Wing-Verfahren über Tink ab Android 17 mit
-  Laufzeitprüfung, X-Wing-Schlüssel erzeugen und ins Schlüssel-Backup (Frage 5 (d)),
+- **B3b-2 (App-Repo, mit kleinem Backend-Teil):** X-Wing-Verfahren über Tink ab
+  Android 17 mit Laufzeitprüfung, X-Wing-Schlüssel erzeugen und ablegen (Weg A),
   Emulator-Job API 37/34, Testvektoren aus Go (`crypto/hpke`).
+  **App-Teil umgesetzt am 2026-12-19** (App-Repo, `develop`): `TinkXwing` in
+  `app/…/cloud/` ist die `XwingPlattform` (HPKE mit X-Wing, HKDF-SHA256,
+  ChaCha20-Poly1305, Tink-Präfix). Ein Gerät kann X-Wing nur ab API 37 *und* wenn ein
+  Probelauf mit frischem Schlüssel gelingt. `laden` nimmt nur ein Keyset mit genau
+  einem privaten X-Wing-Schlüssel, `verpacken` nur einen öffentlichen. Getestet in
+  `TinkXwingGeraetTest` auf dem Emulator API 37 (Rundlauf, Go-Testvektoren aus
+  `tools/xwing-vektoren`, Ablehnungen, `XwingSchluessel.besorgen` mit zwei Geräten,
+  Umschlag mit Stufe X-Wing) und API 34 (gilt als älteres Gerät, erzeugt keinen
+  Schlüssel), lokal und im CI-Job „X-Wing“. Was auf der JVM geht, prüft
+  `TinkXwingTest` (Robolectric). In die Oberfläche (Teilen einschalten, `kann_xwing`
+  im Geräte-Log, Hinweis für ältere Geräte) kommt es mit B3d.
+
+**Weg A: Ablage des X-Wing-Schlüssels** (entschieden 2026-12-18, löst Frage 5 (d)
+„ins Schlüssel-Backup“ ab). Das Schlüssel-Backup kann kein Gerät ändern (es
+braucht den Wiederherstellungsschlüssel), und die übrigen eigenen Geräte kämen nicht
+an einen neuen Schlüssel darin. Darum:
+- `SchluesselDienst.XwingSchluesselAblegen` / `XwingSchluesselHolen`: ein Platz je
+  Konto, nur einmal beschreibbar (`already_exists`), nur für freigeschaltete Geräte,
+  höchstens 4 KiB. Der Server sieht nur das Chiffrat.
+- Inhalt: das private X-Wing-Keyset (Tink, Binärformat), verschlüsselt mit dem
+  Tresorschlüssel; zugehörige Daten `avlreminder/xwingschluessel/v1\n` + Konto-ID.
+- Ablauf in `protokoll` (`XwingSchluessel.besorgen`): holen; gibt es keinen,
+  erzeugen (Plattform) und ablegen; war ein anderes Gerät schneller, dessen
+  Schlüssel holen. Erst danach kommt der öffentliche Teil ins eigene Bündel, und
+  nur, wenn laut Geräte-Log alle Geräte X-Wing können (E-B3-2, `kann_xwing`).
+- `BackupLoeschen` („Cloud-Daten löschen“) und Konto löschen entfernen den Platz
+  mit; nach einem Neuanfang mit neuem Tresorschlüssel wäre der alte nicht mehr
+  lesbar und blockierte den Platz.
 
 Festgelegt, wo der Entwurf offen war:
 - **Operationen schon in B3b:** Stufe, Herabstufen und Zustimmen sind Operationen

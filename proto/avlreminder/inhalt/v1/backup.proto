@@ -18,8 +18,9 @@ message SchluesselBackup {
   bytes person_signieren = 2;
   // Tresorschlüssel (XChaCha20-Poly1305) für die eigenen Daten.
   bytes tresor = 3;
-  // Privater X-Wing-Schlüssel zum Entpacken (Frage 5 (c)-(e)), leer = keiner.
-  // Ihn erzeugt und liest nur die App ab Android 17; ältere Geräte und der
-  // Test-Client reichen die Bytes ungelesen und unverändert weiter.
-  bytes person_entpacken_xwing = 4;
+  // 4 war person_entpacken_xwing (B3b-1, nie gefüllt). Der X-Wing-Schlüssel liegt
+  // stattdessen mit dem Tresorschlüssel verschlüsselt auf dem Server
+  // (schluessel.proto, XwingSchluesselAblegen; Weg A in docs/b3-entwurf.md).
+  reserved 4;
+  reserved "person_entpacken_xwing";
 }

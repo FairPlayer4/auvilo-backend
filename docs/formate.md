@@ -32,10 +32,9 @@ Tink-Konfiguration: `TinkConfig2026`, ausdrücklich je Aufruf (keine globale Reg
 Format v2 seit 2026-11-23 (SE6, [anforderungen.md](anforderungen.md)): Jeder Schlüssel
 aus dem Wiederherstellungsschlüssel ist per HKDF mit eigenem Label abgeleitet.
 - Klartext: `SchluesselBackup` ([backup.proto](../proto/avlreminder/inhalt/v1/backup.proto)):
-  die drei Keysets mit privatem Teil, seit B3b dazu wahlweise der private
-  X-Wing-Schlüssel (Feld 4, Frage 5 (e)). Ihn liest nur die App ab Android 17;
-  ältere Geräte und der Test-Client schreiben die Bytes unverändert zurück
-  (`SchluesselbundTest`).
+  die drei Keysets mit privatem Teil. Feld 4 ist reserviert (war in B3b-1 für den
+  X-Wing-Schlüssel gedacht, nie gefüllt); der liegt jetzt eigens auf dem Server
+  (siehe „X-Wing-Schlüssel“).
 - Backup-Schlüssel: HKDF-SHA256(Wiederherstellungsschlüssel, Salz leer, info
   `"avlreminder/backupschluessel/v2"`, 32 Bytes).
 - Verschlüsselt: XChaCha20-Poly1305 mit dem Backup-Schlüssel.
@@ -79,6 +78,16 @@ Begründung: E-B2b-13 in [b2b-entwurf.md](b2b-entwurf.md).
 - `nutzlast`: für dieses Format undurchsichtig. Die App legt dort ihre Room-Datenbank
   ab (gzip); deren Format beschreibt das App-Repo, Version in `schema_version`.
 - Auf dem Server höchstens 8 MiB Chiffrat (`DatensicherungDienst`).
+
+## X-Wing-Schlüssel (`avlreminder/xwingschluessel/v1`, B3b-2)
+Begründung: Weg A in [b3-entwurf.md](b3-entwurf.md).
+- Klartext: das private X-Wing-Keyset der Person (Tink, `TinkProtoKeysetFormat` mit
+  geheimem Teil). Erzeugt nur die App ab Android 17.
+- Verschlüsselt: mit dem Tresorschlüssel wie die Datensicherung (Keyset, mit
+  Tink-Präfix der Schlüsselversion).
+- Zugehörige Daten: `"avlreminder/xwingschluessel/v1\n" + konto_id` (UTF-8).
+- Auf dem Server: `SchluesselDienst.XwingSchluesselAblegen` / `XwingSchluesselHolen`,
+  höchstens 4 KiB, je Konto nur einmal beschreibbar.
 
 ## Diagnose-Sendung (`avlreminder/diagnose/v1`, unverschlüsselt)
 Entwurf und Begründung: [diagnose-entwurf.md](diagnose-entwurf.md). Lesen nur Kevin

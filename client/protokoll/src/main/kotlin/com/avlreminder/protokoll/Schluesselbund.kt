@@ -10,16 +10,12 @@ import java.security.MessageDigest
 /**
  * Alle Schlüssel einer Person, die zwischen ihren Geräten wandern: Personen-
  * und Tresorschlüssel. Der Geräteschlüssel gehört nicht dazu, er bleibt auf
- * seinem Gerät.
- *
- * @param xwing privater X-Wing-Schlüssel als rohe Bytes (Frage 5 (e)): Nur die
- *   App ab Android 17 liest ihn; hier wird er nur aufbewahrt und unverändert
- *   ins Backup geschrieben, damit ihn ein älteres Gerät nicht verliert.
+ * seinem Gerät. Der X-Wing-Schlüssel auch nicht: Er liegt mit dem
+ * Tresorschlüssel verschlüsselt auf dem Server ([XwingSchluessel]).
  */
 class Schluesselbund(
     val person: Personenschluessel,
     val tresor: SymmetrischerSchluessel,
-    val xwing: ByteArray? = null,
 ) {
     /**
      * Verschlüsselt den Bund für das Backup auf dem Server (Entscheidung E-B2-4),
@@ -39,7 +35,6 @@ class Schluesselbund(
             .setPersonEntpacken(ByteString.copyFrom(person.geheimeBytesEntpacken()))
             .setPersonSignieren(ByteString.copyFrom(person.geheimeBytesSignieren()))
             .setTresor(ByteString.copyFrom(tresor.geheimeBytes()))
-            .setPersonEntpackenXwing(xwing?.let { ByteString.copyFrom(it) } ?: ByteString.EMPTY)
             .build()
             .toByteArray()
 
@@ -104,7 +99,6 @@ class Schluesselbund(
                         backup.personSignieren.toByteArray(),
                     ),
                     SymmetrischerSchluessel.ausGeheimenBytes(backup.tresor.toByteArray()),
-                    backup.personEntpackenXwing.takeUnless { it.isEmpty }?.toByteArray(),
                 )
             } catch (e: InvalidProtocolBufferException) {
                 throw EntschluesselnFehlgeschlagen("Schlüsselbund hat ein unbekanntes Format", e)

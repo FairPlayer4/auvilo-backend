@@ -250,6 +250,28 @@ func TestNichtFreigeschaltetesGeraetDarfNichtsAendern(t *testing.T) {
 			}
 			return nil
 		}},
+		{"X-Wing-Schlüssel ablegen", func(_ *testing.T, ts *testServer, k konto) error {
+			if err := ts.xwingAblegen(k.laptopSitzung, []byte("xwing-laptop")); err != nil {
+				return err
+			}
+			if c, err := ts.xwingHolen(k.handySitzung); err != nil || string(c) != "xwing-laptop" {
+				return fmt.Errorf("danach %q, Fehler %w", c, err)
+			}
+			return nil
+		}},
+		{"X-Wing-Schlüssel holen", func(_ *testing.T, ts *testServer, k konto) error {
+			if err := ts.xwingAblegen(k.handySitzung, []byte("xwing-handy")); err != nil {
+				return err
+			}
+			c, err := ts.xwingHolen(k.laptopSitzung)
+			if err != nil {
+				return err
+			}
+			if string(c) != "xwing-handy" {
+				return fmt.Errorf("geholt %q, erwartet den des Handys", c)
+			}
+			return nil
+		}},
 		{"Sicherung löschen", func(_ *testing.T, ts *testServer, k konto) error {
 			if err := ts.sicherungLoeschen(k.laptopSitzung); err != nil {
 				return err

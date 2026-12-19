@@ -63,6 +63,9 @@ var richtlinien = map[string]richtlinie{
 	avlreminderv1connect.SchluesselDienstBackupHolenProcedure:     nurSitzung,
 	avlreminderv1connect.SchluesselDienstBackupLoeschenProcedure:  freigeschaltet,
 	avlreminderv1connect.SchluesselDienstBackupSpeichernProcedure: eigeneRegel,
+	// X-Wing-Schlüssel (B3b-2): wie das Teilen nur freigeschaltet.
+	avlreminderv1connect.SchluesselDienstXwingSchluesselAblegenProcedure: freigeschaltet,
+	avlreminderv1connect.SchluesselDienstXwingSchluesselHolenProcedure:   freigeschaltet,
 
 	avlreminderv1connect.DatensicherungDienstSicherungHolenProcedure:     nurSitzung,
 	avlreminderv1connect.DatensicherungDienstFassungenAuflistenProcedure: nurSitzung,

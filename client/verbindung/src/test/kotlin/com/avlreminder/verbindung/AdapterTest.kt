@@ -20,6 +20,9 @@ import com.avlreminder.schnittstelle.v1.UmschlaegeHolenResponse
 import com.avlreminder.schnittstelle.v1.Umschlag
 import com.avlreminder.schnittstelle.v1.UmschlagAblegenRequest
 import com.avlreminder.schnittstelle.v1.UmschlagAblegenResponse
+import com.avlreminder.schnittstelle.v1.XwingSchluesselAblegenRequest
+import com.avlreminder.schnittstelle.v1.XwingSchluesselAblegenResponse
+import com.avlreminder.schnittstelle.v1.XwingSchluesselHolenResponse
 import com.avlreminder.protokoll.Datensicherung
 import com.avlreminder.protokoll.DiagnoseNichtFreigeschaltet
 import com.avlreminder.protokoll.DiagnoseTageslimit
@@ -32,6 +35,7 @@ import com.avlreminder.protokoll.LoeschungLaeuft
 import com.avlreminder.protokoll.SicherungTageslimit
 import com.avlreminder.protokoll.SicherungZuGross
 import com.avlreminder.protokoll.VersionVeraltet
+import com.avlreminder.protokoll.XwingSchluesselVorhanden
 import com.avlreminder.schnittstelle.v1.BackupHolenResponse
 import com.avlreminder.schnittstelle.v1.BackupLoeschenResponse
 import com.avlreminder.schnittstelle.v1.BackupSpeichernRequest
@@ -494,6 +498,27 @@ class AdapterTest {
         assertArrayEquals(CHIFFRAT, DiagnoseSendenRequest.parseFrom(a.inhalt).nutzlast.toByteArray())
     }
 
+    // --- X-Wing-Schlüssel (B3b-2, Weg A) ----------------------------------
+
+    @Test
+    fun `legt den X-Wing-Schlüssel mit Sitzung ab`() {
+        antwort = Antwort.Ok(XwingSchluesselAblegenResponse.getDefaultInstance())
+        runBlocking { xwing(verbindung()).ablegen(CHIFFRAT) }
+        val a = anfragen.single()
+        assertEquals("/avlreminder.v1.SchluesselDienst/XwingSchluesselAblegen", a.pfad)
+        assertEquals("Bearer $TOKEN", a.autorisierung)
+        assertArrayEquals(CHIFFRAT, XwingSchluesselAblegenRequest.parseFrom(a.inhalt).chiffrat.toByteArray())
+    }
+
+    @Test
+    fun `holt den X-Wing-Schlüssel`() {
+        antwort = Antwort.Ok(XwingSchluesselHolenResponse.newBuilder().setChiffrat(ByteString.copyFrom(CHIFFRAT)).build())
+        assertArrayEquals(CHIFFRAT, runBlocking { xwing(verbindung()).holen() })
+        val a = anfragen.single()
+        assertEquals("/avlreminder.v1.SchluesselDienst/XwingSchluesselHolen", a.pfad)
+        assertEquals("Bearer $TOKEN", a.autorisierung)
+    }
+
     // --- Personen und Geräte-Log (B3) --------------------------------------
 
     @Test
@@ -637,6 +662,8 @@ class AdapterTest {
             TokenFall("Diagnose", DiagnoseSendenResponse.getDefaultInstance()) { v, t -> ServerDiagnoseAblage(v, t).senden(ByteArray(1)) },
             TokenFall("Konto löschen", KontoLoeschenResponse.newBuilder().setGeloescht(true).build()) { v, t -> ServerKontoLoeschen(v, t).loeschen() },
             TokenFall("Löschung abbrechen", KontoLoeschenAbbrechenResponse.getDefaultInstance()) { v, t -> ServerKontoLoeschen(v, t).abbrechen() },
+            TokenFall("X-Wing-Schlüssel holen", XwingSchluesselHolenResponse.getDefaultInstance()) { v, t -> ServerXwingSchluessel(v, t).holen() },
+            TokenFall("X-Wing-Schlüssel ablegen", XwingSchluesselAblegenResponse.getDefaultInstance()) { v, t -> ServerXwingSchluessel(v, t).ablegen(CHIFFRAT) },
             TokenFall("Bündel holen", BuendelHolenResponse.getDefaultInstance()) { v, t -> ServerPersonen(v, t).buendelHolen("konto-1") },
             TokenFall("Bündel veröffentlichen", BuendelVeroeffentlichenResponse.getDefaultInstance()) { v, t -> ServerPersonen(v, t).buendelVeroeffentlichen(BUENDEL) },
             TokenFall("Geräte-Log holen", GeraeteLogHolenResponse.getDefaultInstance()) { v, t -> ServerGeraeteLog(v, t).holen(1) },
@@ -656,6 +683,8 @@ class AdapterTest {
             Aufruf("Diagnose senden") { ServerDiagnoseAblage(it, TOKEN).senden(CHIFFRAT) },
             Aufruf("Konto löschen") { ServerKontoLoeschen(it, TOKEN).loeschen() },
             Aufruf("Löschung abbrechen") { ServerKontoLoeschen(it, TOKEN).abbrechen() },
+            Aufruf("X-Wing-Schlüssel holen") { xwing(it).holen() },
+            Aufruf("X-Wing-Schlüssel ablegen") { xwing(it).ablegen(CHIFFRAT) },
             Aufruf("Bündel holen") { personen(it).buendelHolen("konto-1") },
             Aufruf("Bündel veröffentlichen") { personen(it).buendelVeroeffentlichen(BUENDEL) },
             Aufruf("Geräte-Log holen") { geraeteLog(it).holen(1) },
@@ -677,6 +706,7 @@ class AdapterTest {
         private fun geraete(v: Verbindung) = ServerGeraete(v, TOKEN)
         private fun konto(v: Verbindung) = ServerKontoLoeschen(v, TOKEN)
         private fun personen(v: Verbindung) = ServerPersonen(v, TOKEN)
+        private fun xwing(v: Verbindung) = ServerXwingSchluessel(v, TOKEN)
         private fun geraeteLog(v: Verbindung) = ServerGeraeteLog(v, TOKEN)
         private fun freigaben(v: Verbindung) = ServerFreigaben(v, TOKEN)
         private const val FREIGABE_ID = "f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0"
@@ -773,6 +803,15 @@ class AdapterTest {
             Fall("Diagnose senden: ungültige Sitzung bleibt Serverfehler", Code.UNAUTHENTICATED, { diagnose(it) }, Serverfehler::class),
             Fall("Diagnose senden: ungültige Anfrage bleibt Serverfehler", Code.INVALID_ARGUMENT, { diagnose(it) }, Serverfehler::class),
             Fall("Diagnose senden: Überlastung bleibt Serverfehler", Code.UNAVAILABLE, { diagnose(it) }, Serverfehler::class),
+            // X-Wing-Schlüssel (B3b-2, Weg A)
+            Fall("X-Wing-Schlüssel holen: nicht gefunden heißt noch keiner", Code.NOT_FOUND, { xwing(it).holen() }, null),
+            Fall("X-Wing-Schlüssel holen: keine Erlaubnis heißt nicht freigeschaltet", Code.PERMISSION_DENIED, { xwing(it).holen() }, GeraetNichtFreigeschaltet::class),
+            Fall("X-Wing-Schlüssel holen: schon vorhanden bleibt Serverfehler", Code.ALREADY_EXISTS, { xwing(it).holen() }, Serverfehler::class),
+            Fall("X-Wing-Schlüssel holen: Überlastung bleibt Serverfehler", Code.UNAVAILABLE, { xwing(it).holen() }, Serverfehler::class),
+            Fall("X-Wing-Schlüssel ablegen: schon vorhanden heißt übernehmen", Code.ALREADY_EXISTS, { xwing(it).ablegen(CHIFFRAT) }, XwingSchluesselVorhanden::class),
+            Fall("X-Wing-Schlüssel ablegen: keine Erlaubnis heißt nicht freigeschaltet", Code.PERMISSION_DENIED, { xwing(it).ablegen(CHIFFRAT) }, GeraetNichtFreigeschaltet::class),
+            Fall("X-Wing-Schlüssel ablegen: nicht gefunden bleibt Serverfehler", Code.NOT_FOUND, { xwing(it).ablegen(CHIFFRAT) }, Serverfehler::class),
+            Fall("X-Wing-Schlüssel ablegen: ungültige Anfrage bleibt Serverfehler", Code.INVALID_ARGUMENT, { xwing(it).ablegen(CHIFFRAT) }, Serverfehler::class),
             // Personen (B3, E-B3-1)
             Fall("Bündel holen: nicht gefunden heißt kein Bündel", Code.NOT_FOUND, { personen(it).buendelHolen("konto-1") }, null),
             Fall("Bündel holen: keine Erlaubnis heißt nicht freigeschaltet", Code.PERMISSION_DENIED, { personen(it).buendelHolen("konto-1") }, GeraetNichtFreigeschaltet::class),
@@ -842,6 +881,10 @@ class AdapterTest {
             RohFall("Gerät freischalten: HTML-Seite mit 403", 403, "text/html", HTML_403) { geraete(it).freischalten("x") },
             RohFall("Diagnose senden: HTML-Seite mit 403", 403, "text/html", HTML_403) { diagnose(it) },
             RohFall("Löschung abbrechen: HTML-Seite mit 403", 403, "text/html", HTML_403) { konto(it).abbrechen() },
+            RohFall("X-Wing-Schlüssel holen: HTML-Seite mit 404", 404, "text/html", HTML_404) { xwing(it).holen() },
+            RohFall("X-Wing-Schlüssel holen: HTML-Seite mit 403", 403, "text/html", HTML_403) { xwing(it).holen() },
+            RohFall("X-Wing-Schlüssel ablegen: HTML-Seite mit 403", 403, "text/html", HTML_403) { xwing(it).ablegen(CHIFFRAT) },
+            RohFall("X-Wing-Schlüssel ablegen: Text mit 409", 409, "text/plain", "Conflict") { xwing(it).ablegen(CHIFFRAT) },
             RohFall("Bündel holen: HTML-Seite mit 404", 404, "text/html", HTML_404) { personen(it).buendelHolen("konto-1") },
             RohFall("Bündel holen: HTML-Seite mit 403", 403, "text/html", HTML_403) { personen(it).buendelHolen("konto-1") },
             RohFall("Bündel veröffentlichen: HTML-Seite mit 403", 403, "text/html", HTML_403) { personen(it).buendelVeroeffentlichen(BUENDEL) },

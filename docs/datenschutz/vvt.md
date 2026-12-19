@@ -37,6 +37,7 @@ Damit die Tätigkeiten unten kurz bleiben, hier einmal, was wo liegt.
 | Firestore `geraete_grabsteine` | Geräte-ID und Konto-ID eines Geräts, das 90 Tage gesperrt war | Pseudonym | bis Konto löschen (hält das gestohlene Gerät gesperrt) |
 | Firestore `sitzungen` | Hash des Tokens, Konto-ID, Geräte-ID, Ablauf | Pseudonym | 1 Stunde, dann TTL |
 | Firestore `backups` | Schlüssel-Backup (Chiffrat), Version, öffentlicher Freischaltschlüssel | Pseudonym, Inhalt verschlüsselt | bis Konto oder Backup löschen |
+| Firestore `xwing_schluessel` (B3b-2) | privater X-Wing-Schlüssel der Person, mit ihrem Tresorschlüssel verschlüsselt | Pseudonym, Inhalt verschlüsselt; nur für freigeschaltete Geräte des Kontos | bis Konto oder Backup löschen |
 | Firestore `buendel` (B3a) | öffentliche Schlüssel einer Person (signiert), Version, Konto-ID | Pseudonym; abrufbar für jedes freigeschaltete Gerät, das die Konto-ID kennt | bis Konto löschen |
 | Firestore `geraete_log/{konto}/eintraege` (B3a) | signierte Einträge: Geräte-ID, freigeschaltet/gesperrt, ob X-Wing, Nummer | Pseudonym | bis Konto löschen |
 | Firestore `freigaben/{freigabe}` (B3b) | Konto-IDs der Mitglieder, Zahl der Operationen | Pseudonym; nur für Mitglieder lesbar | bis das letzte Mitglied sein Konto löscht |

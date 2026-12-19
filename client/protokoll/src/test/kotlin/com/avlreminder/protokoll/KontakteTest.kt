@@ -223,6 +223,30 @@ class KontakteTest {
         assertEquals(2, Kontakte.eigenesVeroeffentlichen(anna, KONTO_ANNA, server).version)
     }
 
+    class XwingWechsel(val name: String, val vorher: ByteArray?, val nachher: ByteArray?) {
+        override fun toString() = name
+    }
+
+    // KRITISCH (B3-9): Ändert sich der X-Wing-Schlüssel (dazu, anders, weg), kommt
+    // eine neue Version; sonst bliebe ein Bündel, das nicht zu den Geräten passt.
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("xwingWechsel")
+    fun `veröffentlicht neu, wenn sich der X-Wing-Schlüssel ändert`(fall: XwingWechsel) = runBlocking {
+        Kontakte.eigenesVeroeffentlichen(anna, KONTO_ANNA, server, fall.vorher)
+        val neu = Kontakte.eigenesVeroeffentlichen(anna, KONTO_ANNA, server, fall.nachher)
+        assertEquals(2, neu.version)
+        assertEquals(fall.nachher?.toList(), Personenbuendel.pruefen(server.buendel.getValue(KONTO_ANNA), KONTO_ANNA, anna.oeffentlich.identitaet).verpackenXwing?.toList())
+    }
+
+    @Test
+    fun `veröffentlicht mit gleichem X-Wing-Schlüssel nicht erneut`() = runBlocking {
+        val xwing = ErsatzXwing().oeffentlich
+        Kontakte.eigenesVeroeffentlichen(anna, KONTO_ANNA, server, xwing)
+        val b = Kontakte.eigenesVeroeffentlichen(anna, KONTO_ANNA, server, xwing.copyOf())
+        assertEquals(1, b.version)
+        assertEquals(1, server.veroeffentlicht)
+    }
+
     @Test
     fun `gibt nach drei Konflikten auf`() = runBlocking {
         server.vorDemVeroeffentlichen = { throw BuendelVersionVeraltet() }
@@ -231,6 +255,17 @@ class KontakteTest {
     }
 
     companion object {
+        @JvmStatic
+        fun xwingWechsel(): List<XwingWechsel> {
+            val a = ErsatzXwing().oeffentlich
+            val b = ErsatzXwing().oeffentlich
+            return listOf(
+                XwingWechsel("X-Wing kommt dazu", null, a),
+                XwingWechsel("anderer X-Wing-Schlüssel", a, b),
+                XwingWechsel("X-Wing fällt weg (älteres Gerät dazu)", a, null),
+            )
+        }
+
         private fun mitXwing(p: Personenschluessel, version: Long): Buendel =
             TinkHilfe.buendel(TinkHilfe.inhalt(p, KONTO_ANNA, version).setVerpackenXwing(ByteString.copyFrom(ByteArray(1216) { 7 })), p)
 

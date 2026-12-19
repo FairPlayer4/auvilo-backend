@@ -29,6 +29,15 @@ class FreigabenGrenze : Exception("Grenze für Freigaben erreicht (Mitglieder, F
  */
 class HerabstufungNoetig(grund: String) : Exception(grund)
 
+/**
+ * Die Aktion ist in dieser Freigabe nicht erlaubt (schon Mitglied, nicht
+ * Mitglied, Herabstufung einer klassischen Freigabe, Zustimmung ohne
+ * Herabstufung …). Geprüft wird vor dem Senden mit denselben Regeln wie in
+ * [Freigabeverwaltung]: Eine Operation, die die anderen Geräte ablehnen
+ * würden, geht gar nicht erst zum Server.
+ */
+class FreigabeAktionUnzulaessig(grund: String) : Exception(grund)
+
 /** Eine Operation, wie sie zum Server geht (freigaben.proto, NeueOperation). */
 class NeueOperation(val operationId: String, val chiffrat: ByteArray)
 
@@ -104,7 +113,7 @@ class Freigaben(
     suspend fun anlegen(andere: List<Personenbuendel>, stufe: Stufe): String {
         require(stufe == Stufe.STUFE_KLASSISCH || stufe == Stufe.STUFE_XWING) { "Stufe $stufe" }
         val alle = listOf(eigenesBuendel) + andere.filter { it.kontoId != eigenesKonto }
-        require(alle.map { it.kontoId }.toSet().size == alle.size) { "Mitglied doppelt" }
+        if (alle.map { it.kontoId }.toSet().size != alle.size) throw FreigabeAktionUnzulaessig("Mitglied doppelt")
         if (stufe == Stufe.STUFE_XWING) {
             if (!kannXwing) throw HerabstufungNoetig("Dieses Gerät kann kein X-Wing")
             alle.firstOrNull { !it.kannXwing }?.let { throw HerabstufungNoetig("${it.kontoId} hat keinen X-Wing-Schlüssel") }
@@ -169,7 +178,7 @@ class Freigaben(
      */
     suspend fun aufnehmen(freigabeId: String, neu: Personenbuendel): Long {
         val f = oeffnen(freigabeId)
-        require(!f.verwaltung.istMitglied(neu.kontoId)) { "${neu.kontoId} ist schon Mitglied" }
+        if (f.verwaltung.istMitglied(neu.kontoId)) throw FreigabeAktionUnzulaessig("${neu.kontoId} ist schon Mitglied")
         val stufe = stufeFuer(f, neu)
         val umschlag = Umschlaege.verpacken(f.schluessel, freigabeId, f.version, neu, stufe, person, eigenesKonto, xwing)
         val m = Mitglied.newBuilder().setKontoId(neu.kontoId).setRolle(Rolle.ROLLE_MITGLIED)
@@ -177,9 +186,16 @@ class Freigaben(
         return server.mitgliedHinzufuegen(freigabeId, neu.kontoId, umschlag, op)
     }
 
-    /** Beantragt die Herabstufung (E-B3-5). @return ihre operation_id, auf die sich Zustimmungen beziehen. */
+    /**
+     * Beantragt die Herabstufung (E-B3-5). @return ihre operation_id, auf die sich Zustimmungen beziehen.
+     *
+     * KRITISCH: nur in einer X-Wing-Freigabe, die noch nicht herabgestuft ist;
+     * sonst lehnen alle Geräte die Operation ab (Cloud-Test B3b-1).
+     */
     suspend fun herabstufen(freigabeId: String): String {
         val f = oeffnen(freigabeId)
+        if (f.verwaltung.stufe != Stufe.STUFE_XWING) throw FreigabeAktionUnzulaessig("Nur eine X-Wing-Freigabe lässt sich herabstufen")
+        if (f.verwaltung.klassischErlaubt) throw FreigabeAktionUnzulaessig("Die Freigabe ist schon herabgestuft")
         val op = operation(f, Aenderung.newBuilder().setHerabgestuft(Herabgestuft.getDefaultInstance()).build())
         server.anhaengen(freigabeId, op)
         return op.operationId
@@ -188,7 +204,9 @@ class Freigaben(
     /** Stimmt der Herabstufung [herabstufung] (operation_id) zu. */
     suspend fun zustimmen(freigabeId: String, herabstufung: String) {
         val f = oeffnen(freigabeId)
-        require(f.verwaltung.herabstufungen.any { it.operationId == herabstufung }) { "Herabstufung $herabstufung steht nicht im Log" }
+        val h = f.verwaltung.herabstufungen.firstOrNull { it.operationId == herabstufung }
+            ?: throw FreigabeAktionUnzulaessig("Herabstufung $herabstufung steht nicht im Log")
+        if (eigenesKonto !in h.noetig) throw FreigabeAktionUnzulaessig("Bei der Herabstufung war dieses Konto nicht Mitglied")
         val op = operation(f, Aenderung.newBuilder().setZugestimmt(Zugestimmt.newBuilder().setHerabstufung(herabstufung)).build())
         server.anhaengen(freigabeId, op)
     }
@@ -199,7 +217,7 @@ class Freigaben(
      */
     suspend fun klassischAblegen(freigabeId: String, fuer: Personenbuendel) {
         val f = oeffnen(freigabeId)
-        require(f.verwaltung.istMitglied(fuer.kontoId)) { "${fuer.kontoId} ist nicht Mitglied" }
+        if (!f.verwaltung.istMitglied(fuer.kontoId)) throw FreigabeAktionUnzulaessig("${fuer.kontoId} ist nicht Mitglied")
         if (!f.verwaltung.klassischErlaubt) throw HerabstufungNoetig("Die Freigabe ist nicht herabgestuft")
         server.umschlagAblegen(freigabeId, Umschlaege.verpacken(f.schluessel, freigabeId, f.version, fuer, Stufe.STUFE_KLASSISCH, person, eigenesKonto, xwing))
     }

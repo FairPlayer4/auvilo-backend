@@ -16,6 +16,9 @@ class UmschlagUngueltig(grund: String, ursache: Throwable? = null) : Exception(g
  * es um (B3b-2); in den JVM-Tests steht ein anderes HPKE-Verfahren dafür.
  */
 interface XwingVerfahren {
+    /** Das eigene öffentliche X-Wing-Keyset, wie es ins Bündel kommt (`verpacken_xwing`). */
+    val oeffentlich: ByteArray
+
     /**
      * Verpackt [klartext] für das öffentliche X-Wing-Keyset [oeffentlich] aus einem
      * Bündel, gebunden an [info].

@@ -164,9 +164,19 @@ class Kontakte(
          * gültiges mit denselben Schlüsseln, bleibt es; sonst kommt eins mit der
          * nächsten Version.
          *
+         * @param xwingOeffentlich der öffentliche X-Wing-Schlüssel
+         *   ([XwingVerfahren.oeffentlich]), aber nur, solange laut Geräte-Log alle
+         *   Geräte X-Wing können ([Geraetelog.alleKoennenXwing], B3-9); sonst null.
+         *   Fehlt er in einem Bündel, das ihn hatte, gilt das bei den Kontakten als
+         *   Herabstufung (E-B3-1).
          * @return das Bündel, das jetzt auf dem Server liegt.
          */
-        suspend fun eigenesVeroeffentlichen(person: Personenschluessel, kontoId: String, server: PersonenServer): Personenbuendel {
+        suspend fun eigenesVeroeffentlichen(
+            person: Personenschluessel,
+            kontoId: String,
+            server: PersonenServer,
+            xwingOeffentlich: ByteArray? = null,
+        ): Personenbuendel {
             repeat(VERSUCHE) {
                 val aktuell = server.buendelHolen(kontoId)
                 if (aktuell != null) {
@@ -175,10 +185,10 @@ class Kontakte(
                     } catch (_: BuendelUngueltig) {
                         null
                     }
-                    if (gueltig != null && gleicheSchluessel(gueltig, person)) return gueltig
+                    if (gueltig != null && gleicheSchluessel(gueltig, person, xwingOeffentlich)) return gueltig
                 }
                 val version = Math.addExact(aktuell?.let { Personenbuendel.versionUngeprueft(it) } ?: 0, 1)
-                val neu = Personenbuendel.erzeugen(person, kontoId, version)
+                val neu = Personenbuendel.erzeugen(person, kontoId, version, xwingOeffentlich)
                 try {
                     server.buendelVeroeffentlichen(neu.signiert)
                     return neu
@@ -189,9 +199,10 @@ class Kontakte(
             throw BuendelVersionVeraltet()
         }
 
-        // X-Wing kommt mit B3b; bis dahin hat das eigene Bündel nie einen.
-        private fun gleicheSchluessel(b: Personenbuendel, person: Personenschluessel) =
-            !b.kannXwing &&
+        // KRITISCH: Auch der X-Wing-Schlüssel muss passen, sonst bliebe ein Bündel
+        // mit einem anderen (oder ohne, obwohl jetzt alle Geräte X-Wing können).
+        private fun gleicheSchluessel(b: Personenbuendel, person: Personenschluessel, xwing: ByteArray?) =
+            (b.verpackenXwing ?: ByteArray(0)).contentEquals(xwing ?: ByteArray(0)) &&
                 b.schluessel.pruefenBytes().contentEquals(person.oeffentlich.pruefenBytes()) &&
                 b.schluessel.verpackenBytes().contentEquals(person.oeffentlich.verpackenBytes())
     }

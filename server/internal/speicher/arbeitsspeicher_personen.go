@@ -51,3 +51,23 @@ func (a *Arbeitsspeicher) GeraeteLogHolen(_ context.Context, kontoID string, ab 
 	}
 	return liste, nil
 }
+
+func (a *Arbeitsspeicher) XwingSchluesselAblegen(_ context.Context, kontoID string, chiffrat []byte) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if _, da := a.xwing[kontoID]; da {
+		return ErrVergeben
+	}
+	a.xwing[kontoID] = slices.Clone(chiffrat)
+	return nil
+}
+
+func (a *Arbeitsspeicher) XwingSchluesselHolen(_ context.Context, kontoID string) ([]byte, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	c, da := a.xwing[kontoID]
+	if !da {
+		return nil, ErrNichtGefunden
+	}
+	return slices.Clone(c), nil
+}
