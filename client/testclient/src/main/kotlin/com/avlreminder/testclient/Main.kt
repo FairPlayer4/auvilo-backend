@@ -20,6 +20,10 @@ import com.avlreminder.protokoll.FreigabeUngueltig
 import com.avlreminder.protokoll.Freigaben
 import com.avlreminder.protokoll.FreigabenGrenze
 import com.avlreminder.protokoll.Geraetelog
+import com.avlreminder.protokoll.Identitaet
+import com.avlreminder.protokoll.Logstand
+import com.avlreminder.protokoll.LogstandAblage
+import com.avlreminder.protokoll.Schluesselbund
 import com.avlreminder.protokoll.FreigabeAktionUnzulaessig
 import com.avlreminder.protokoll.HerabstufungNoetig
 import com.avlreminder.protokoll.LogGestoert
@@ -71,6 +75,7 @@ import com.avlreminder.verbindung.ServerDiagnoseAblage
 import com.avlreminder.verbindung.ServerGeraete
 import com.avlreminder.verbindung.ServerGeraeteLog
 import com.avlreminder.verbindung.ServerPersonen
+import com.avlreminder.verbindung.ServerXwingSchluessel
 import com.avlreminder.verbindung.ServerKonto
 import com.avlreminder.verbindung.ServerKontoLoeschen
 import com.avlreminder.verbindung.ServerSicherungsAblage
@@ -325,7 +330,7 @@ private class Werkzeug(
         println("Fingerabdruck: ${ergebnis.bund.person.oeffentlich.fingerabdruck()}")
         // Neu und AusBackup heißen: Das Gerät ist jetzt freigeschaltet.
         if (ergebnis !is Eingerichtet.Vorhanden || ergebnis.freigeschaltet) {
-            teilenEinrichten(ablage.sitzung(name), ergebnis.bund.person)
+            teilenEinrichten(ablage.sitzung(name), ergebnis.bund)
         }
     }
 
@@ -334,24 +339,30 @@ private class Werkzeug(
      * dieses Gerät ins Geräte-Log eintragen (E-B3-2); beides nur, wenn es fehlt.
      * Bestehende Geräte holen so beim ersten Anmelden mit B3 ihren Eintrag nach.
      */
-    private suspend fun teilenEinrichten(s: GespeicherteSitzung, person: Personenschluessel) {
-        val buendel = Kontakte.eigenesVeroeffentlichen(person, s.kontoId, ServerPersonen(verbindung, s.token))
-        logEintragen(s, person, s.geraetId, GeraeteLogArt.GERAETE_LOG_ART_FREIGESCHALTET)
+    private suspend fun teilenEinrichten(s: GespeicherteSitzung, bund: Schluesselbund) {
+        val buendel = identitaet(s, bund).einrichten().buendel
         println("Bündel Version ${buendel.version} veröffentlicht, Gerät im Geräte-Log.")
     }
 
-    /** Trägt [geraetId] ins Geräte-Log ein und merkt sich den neuen Stand. */
-    private suspend fun logEintragen(s: GespeicherteSitzung, person: Personenschluessel, geraetId: String, art: GeraeteLogArt) {
-        // X-Wing kann der Test-Client nicht (B3b); die App trägt es ab Android 17 ein.
-        val log = Geraetelog.eintragen(
-            ServerGeraeteLog(verbindung, s.token), s.kontoId, person, geraetId, art,
-            kannXwing = false, bekannt = ablage.logstand(name, s.kontoId),
-        )
-        ablage.logstandSpeichern(name, s.kontoId, log.stand)
-    }
+    /**
+     * Geräte-Log, X-Wing-Schlüssel und Bündel dieses Kontos ([Identitaet], B3d-1).
+     * X-Wing kann der Test-Client nicht; er trägt sich als klassisch ein.
+     */
+    private fun identitaet(s: GespeicherteSitzung, bund: Schluesselbund) = Identitaet(
+        s.kontoId, s.geraetId, bund,
+        ServerGeraeteLog(verbindung, s.token), ServerPersonen(verbindung, s.token), ServerXwingSchluessel(verbindung, s.token),
+        xwing = null,
+        stand = object : LogstandAblage {
+            override fun laden() = ablage.logstand(name, s.kontoId)
 
-    private fun person(s: GespeicherteSitzung): Personenschluessel =
-        (ablage.schluessel(name, s.kontoId) ?: throw Bedienfehler("Auf diesem Gerät sind noch keine Schlüssel - zuerst anmelden.")).bund.person
+            override fun speichern(stand: Logstand?) = ablage.logstandSpeichern(name, s.kontoId, stand)
+        },
+    )
+
+    private fun bund(s: GespeicherteSitzung): Schluesselbund =
+        (ablage.schluessel(name, s.kontoId) ?: throw Bedienfehler("Auf diesem Gerät sind noch keine Schlüssel - zuerst anmelden.")).bund
+
+    private fun person(s: GespeicherteSitzung): Personenschluessel = bund(s).person
 
     suspend fun erneuern() {
         val anmeldung = anmeldung()
@@ -376,37 +387,30 @@ private class Werkzeug(
 
     suspend fun sperren(geraetId: String) {
         val s = ablage.sitzung(name)
-        val person = ablage.schluessel(name, s.kontoId)?.bund?.person
-        val gesperrt = GeraeteLogArt.GERAETE_LOG_ART_GESPERRT
+        val bund = ablage.schluessel(name, s.kontoId)?.bund
         if (geraetId == s.geraetId) {
             // Erst ins Log: Danach gilt die Sitzung nicht mehr. Ein nicht
             // freigeschaltetes Gerät darf nicht ins Log, sich aber sperren.
-            if (person != null) {
-                try {
-                    logEintragen(s, person, geraetId, gesperrt)
-                } catch (_: GeraetNichtFreigeschaltet) {
-                    // Es stand ohnehin nicht als freigeschaltet im Log.
-                }
-            }
+            if (bund != null) identitaet(s, bund).diesesGeraetSperren()
             ServerGeraete(verbindung, s.token).sperren(geraetId)
             return println("Dieses Gerät ist gesperrt (abgemeldet).")
         }
         ServerGeraete(verbindung, s.token).sperren(geraetId)
-        if (person != null) logEintragen(s, person, geraetId, gesperrt)
-        println("Gerät $geraetId gesperrt" + if (person != null) " und im Geräte-Log eingetragen." else ".")
+        if (bund != null) identitaet(s, bund).anderesGeraet(geraetId, GeraeteLogArt.GERAETE_LOG_ART_GESPERRT)
+        println("Gerät $geraetId gesperrt" + if (bund != null) " und im Geräte-Log eingetragen." else ".")
     }
 
     suspend fun freischalten(geraetId: String) {
         val s = ablage.sitzung(name)
         ServerGeraete(verbindung, s.token).freischalten(geraetId)
         // E-B3-2: Das freischaltende Gerät signiert den Eintrag.
-        logEintragen(s, person(s), geraetId, GeraeteLogArt.GERAETE_LOG_ART_FREIGESCHALTET)
+        identitaet(s, bund(s)).anderesGeraet(geraetId, GeraeteLogArt.GERAETE_LOG_ART_FREIGESCHALTET)
         println("Gerät $geraetId freigeschaltet und im Geräte-Log eingetragen.")
     }
 
     suspend fun kontaktZeigen() {
         val s = ablage.sitzung(name)
-        val buendel = Kontakte.eigenesVeroeffentlichen(person(s), s.kontoId, ServerPersonen(verbindung, s.token))
+        val buendel = identitaet(s, bund(s)).einrichten().buendel
         println("Kontaktzeile (beim Gegenüber mit \"kontakt-hinzufuegen\" eingeben):")
         println()
         println("    ${Kontaktcode(s.kontoId, buendel.fingerabdruck).text}")
