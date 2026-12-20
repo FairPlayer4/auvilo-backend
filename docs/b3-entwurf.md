@@ -483,7 +483,13 @@ Checkliste zum Zurücksetzen ([b2b-entwurf.md](b2b-entwurf.md), Punkt 2).
 3. **B3c – Operationen und Konflikte:** Operation, Log-Prüfung, Mischen (E-B3-6,
    E-B3-7); Konto löschen erweitern (E-B3-9).
 4. **B3d – App:** QR, Einladung, ein geteilter Reminder (E-B3-8), Nachsehen beim
-   Start und periodisch. Eigener kurzer Entwurf im App-Repo.
+   Start und periodisch. Eigener kurzer Entwurf im App-Repo (design.md, „B3d“).
+   Aufgeteilt (2026-12-20): **B3d-1** Identität – `Identitaet` in `protokoll` fasst
+   Geräte-Log, Bündel und X-Wing-Schlüssel zusammen (einrichten, dieses Gerät sperren,
+   Abweichung zur Server-Liste), die App nutzt es beim Einrichten, beim Abmelden, etwa
+   täglich und beim Öffnen von „Teilen“, Kontakte per QR-Code; **B3d-2** ein geteilter
+   Reminder. Drittperson, Herabstufen in der Oberfläche, Austreten, Push und Snapshots
+   kommen mit B4.
 
 Jeder Schritt endet mit grüner CI, Deploy und Cloud-Test.
 
