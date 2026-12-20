@@ -26,16 +26,21 @@ message OperationInhalt {
   int32 schluessel_version = 3;
   // Konto-ID des Absenders; signiert mit dessen Personenschlüssel.
   string absender = 4;
-  // Fortlaufend je Absender und Freigabe, ab 1, ohne Lücken (B3-5, geprüft ab
-  // B3c).
+  // Fortlaufend je Absender, Gerät (geraet) und Freigabe, ab 1, ohne Lücken
+  // (B3-5, geprüft ab B3c).
   int64 nummer = 5;
   // SHA-256 über inhalt der letzten Operation, die der Absender in der
-  // Reihenfolge des Servers kannte; leer bei der ersten (geprüft ab B3c).
+  // Reihenfolge des Servers kannte; leer nur bei der ersten der Freigabe
+  // (geprüft ab B3c).
   bytes vorgaenger = 6;
   // Hybrid Logical Clock (S3, ab B3c).
   Uhr uhr = 7;
   // Mindestens eine.
   repeated Aenderung aenderungen = 8;
+  // Geräte-ID des schreibenden Geräts (Geräte-Log, E-B3-2), ab B3c. Die Nummer
+  // zählt je Gerät, damit zwei eigene Geräte, die gleichzeitig schreiben, keine
+  // Lücke vortäuschen. Leer (vor B3c): ein Zähler für das ganze Konto.
+  string geraet = 9;
 }
 
 message Uhr {
@@ -104,4 +109,8 @@ message ElementHinzugefuegt {
 message ElementEntfernt {
   string liste = 1;
   string element_id = 2;
+  // operation_id der Hinzufügungen dieses Elements, die der Absender gesehen
+  // hat (B3c). Nur sie entfernt die Operation; eine gleichzeitige, ungesehene
+  // Hinzufügung bleibt (E-B3-7).
+  repeated string hinzufuegungen = 3;
 }

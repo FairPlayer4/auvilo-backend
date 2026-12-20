@@ -1,5 +1,7 @@
 package com.avlreminder.testclient
 
+import com.avlreminder.protokoll.EigeneOperation
+import com.avlreminder.protokoll.EigeneOperationenAblage
 import com.avlreminder.protokoll.GemerkteSicherung
 import com.avlreminder.protokoll.KontaktAblage
 import com.avlreminder.protokoll.Logstand
@@ -75,6 +77,13 @@ private data class GespeicherteKontakte(val kontoId: String, val kontakte: List<
 private data class GespeicherterLogstand(val kontoId: String, val nummer: Long, val hash: String)
 
 /** Was ein Gerät sich über die Datensicherung seines Kontos merkt. */
+/** Je Freigabe die letzte eigene Operation, die der Server angenommen hat (B3-5). */
+@Serializable
+private data class GespeicherteEigeneOperationen(val kontoId: String, val freigaben: Map<String, GespeicherteEigene> = emptyMap())
+
+@Serializable
+private data class GespeicherteEigene(val nummer: Long, val operationId: String)
+
 @Serializable
 private data class GespeicherterStand(val kontoId: String, val zaehler: Long, val version: Long, val gesehen: Long = 0, val abgelehnt: Boolean = false)
 
@@ -202,6 +211,25 @@ class Ablage(private val ordner: File) {
         }
     }
 
+    /** Die letzten eigenen Operationen dieses Geräts je Freigabe (B3-5). */
+    fun eigeneOperationen(name: String, kontoId: String): EigeneOperationenAblage = object : EigeneOperationenAblage {
+        private val datei = datei("eigene", name, "json")
+
+        private fun alle(): Map<String, GespeicherteEigene> {
+            if (!datei.exists()) return emptyMap()
+            val e = lies<GespeicherteEigeneOperationen>(datei)
+            if (e.kontoId != kontoId) throw Bedienfehler("Gerät \"$name\" hat die Operationen eines anderen Kontos - anderen Gerätenamen wählen oder $datei löschen.")
+            return e.freigaben
+        }
+
+        override fun laden(freigabeId: String) = alle()[freigabeId]?.let { EigeneOperation(it.nummer, it.operationId) }
+
+        override fun speichern(freigabeId: String, letzte: EigeneOperation) {
+            val neu = alle() + (freigabeId to GespeicherteEigene(letzte.nummer, letzte.operationId))
+            schreibe(datei, json.encodeToString(GespeicherteEigeneOperationen(kontoId, neu)))
+        }
+    }
+
     /** Der zuletzt gesehene Stand des Geräte-Logs, oder null (E-B3-2). */
     fun logstand(name: String, kontoId: String): Logstand? {
         val datei = datei("logstand", name, "json")
@@ -250,7 +278,7 @@ class Ablage(private val ordner: File) {
         /** Alle Dateien eines Geräts: Art und Endung. */
         val DATEIEN = listOf(
             "geraet" to "pem", "sitzung" to "json", "schluessel" to "json", "stand" to "json",
-            "kontakte" to "json", "logstand" to "json",
+            "kontakte" to "json", "logstand" to "json", "eigene" to "json",
         )
 
         /**
