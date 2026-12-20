@@ -342,6 +342,18 @@ Festgelegt, wo der Entwurf offen war:
 ### B3c im Einzelnen (festgelegt 2026-12-19)
 Nur `protokoll` und Test-Client; der Server bleibt, wie er ist (er speichert die
 Operationen als Chiffrat). Konto löschen (E-B3-9) war schon in B3b vollständig.
+**In der Cloud getestet am 2026-12-20** mit dem Test-Client gegen `server-00032-dm4`,
+Testkonto (`cloud-pc`) und Zweitkonto (`zweit`), Sitzungen mit dem Geräteschlüssel
+erneuert, nur Testinhalte. In der Freigabe aus B3b-1 (Operationen 1–4 ohne Gerät,
+abgelehnte Operation 4) schrieben beide abwechselnd Felder, Listeneinträge, eine
+Änderung und ein Entfernen (Operationen 5–11, Nummern je Gerät ab 1). Beide sehen
+Wort für Wort dieselbe Ausgabe: gemischter Inhalt, keine Störung, die alte
+Operation 4 weiter abgelehnt. Abgelehnt: Entfernen eines Elements, das nicht in der
+Liste ist. Nachgestellt, dass der Server eine eigene Operation weglässt (lokale
+Merkdatei kurz auf eine unbekannte Operation gesetzt): `freigabe` warnt, Schreiben
+endet mit Exit 3; nach dem Zurücksetzen wieder ohne Störung. Echte Gleichzeitigkeit
+lässt sich mit dem Test-Client nicht herstellen; die decken der Eigenschaftstest und
+die Tabellen in `FreigabeinhaltTest` ab.
 - **Nummer je Gerät statt je Absender** (Abweichung von E-B3-6): Neues Feld
   `geraet` in der Operation (Geräte-ID aus dem Geräte-Log); die Nummer zählt je
   Konto *und* Gerät. Sonst vergäben zwei eigene Geräte, die gleichzeitig schreiben,
