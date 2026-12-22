@@ -1,11 +1,11 @@
 # Review-Gedächtnis
-Letzter Lauf: 2026-11-18 @ db22b1a   Laufzähler: 11
+Letzter Lauf: 2026-12-22 @ b7a261e   Laufzähler: 12
 Ausgangsbranch: develop
-Letztes Architektur-Review: Lauf 8
+Letztes Architektur-Review: Lauf 12
 
 ## Vorgemerkt
-- Etappe B3 (Teilen) ist komplett neu seit Lauf 11: `server-teilen`, `protokoll-teilen`, `schnittstelle-teilen`.
-- Architektur-Review ist in Lauf 12 fällig. Prüfen, ob `speicher.Speicher` und `dienst` nach dem Umbau vom 2026-11-10 klein bleiben und ob Regeln des Teilens in der App statt in `protokoll` entstehen.
+- Änderungen seit dem letzten Lauf ungeprüft: `server-speicher`, `infra`, `schnittstelle-backup`, `bau-ci`.
+- Nach der Antwort auf Frage 1 (Format des Teilens): `schnittstelle-teilen` und `protokoll-teilen` erneut, mit dem neuen Format.
 
 ## Beabsichtigte Architektur
 Vom Entwickler bestätigt am 2026-11-01.
@@ -32,14 +32,13 @@ Vom Entwickler bestätigt am 2026-11-01.
 ## Trends
 | Muster | beobachtet in Lauf | Riegel | wirkt? |
 |---|---|---|---|
-| Test hängt an der geprüften Konstante | 2, 3, 4, 5, 11 | Regel in go-review.md und CLAUDE.md (2026-11-02) | teils, alter Code nie durchsucht |
-| Test kann nicht rot werden oder trifft die Grenze nicht | 5, 6, 7 | – | seit Lauf 8 nicht beobachtet |
-| Schutz nur positiv geprüft (Wirkung der Ablehnung ungetestet) | 7, 8, 9, 10, 11 | – | – |
+| Test hängt an der geprüften Konstante | 2, 3, 4, 5, 11, 12 | Regel in go-review.md und CLAUDE.md (2026-11-02) | teils, beim Teilen gefixt, übriger alter Code nie durchsucht |
+| Schutz nur positiv geprüft (Wirkung der Ablehnung ungetestet) | 7, 8, 9, 10, 11, 12 | – | – |
 | `// KRITISCH:`-Zweig ohne Test | 11 | – | – |
-| Attrappe bildet die Serverregel nicht nach | 9, 10, 11 | gemeinsamer Fake empfohlen; Regel fürs erste Schlüssel-Backup in beiden Attrappen | – |
+| Attrappe bildet die Serverregel nicht nach | 9, 10, 11, 12 | vorgeschlagen: gemeinsamer Vertragstest (Frage 4a, B-E7) | – |
 | Entwürfe und Datenschutz-Doku laufen dem Code hinterher | 11 | – | – |
-| Abläufe entstehen außerhalb von `protokoll` | 4, 5, 8, 10 | Regel in CLAUDE.md | beim App-Review prüfen |
-| `speicher.Speicher` und `dienst` wachsen | 4, 8 | kleine Schnittstellen je Dienst (E2, E10, 2026-11-10) | in Lauf 12 prüfen |
+| Abläufe entstehen außerhalb von `protokoll` | 4, 5, 8, 10, 12 | Regel in CLAUDE.md; vorgeschlagen: Test auf verbotene Importe (Frage 4b) | nein |
+| `speicher.Speicher` und `dienst` wachsen | 4, 8 | kleine Schnittstellen je Dienst (E2, E10, 2026-11-10) | ja, in Lauf 12 nicht beobachtet |
 | stand.md wird Tagebuch | 6, 8, 10 | Kürzungsplan in runs/2026-11-09.md | nein |
 
 ## Empfehlungen
@@ -47,10 +46,23 @@ Vom Entwickler bestätigt am 2026-11-01.
 |---|---|---|---|---|
 | B-E1 | 11 | Sitzungs-Token v2: Ablaufzeit mitsignieren, Kennung mit eigenem Label ableiten | klein | auf der Checkliste zur Sicherheitsphase |
 | B-E2 | 6 | stand.md kürzen (Plan in runs/2026-11-09.md) | klein | offen |
-| B-E3 | 10 | Übrige Tests aus R5 und minor-Funde am Cloud-Backup der App (Rückfrage hält den Mutex, halb gescheitertes Löschen, `cannotActOnServer`, `compareNow`, W-7-Reihenfolge, `beforeName`, `takeIfDue`, `RestoreFiles`) | mittel | liegt jetzt im Gedächtnis der App (`app-cloud`, `app-restore`) |
+| B-E4 | 12 | Vertrauensregeln des Teilens aus der App nach `protokoll`, samt Kontakt ohne X-Wing | 1–2 Tage | Frage 2 |
+| B-E5 | 12 | Format des Teilens: Erledigt je Person, stabiler Terminname, Gesendetes am Log erkennen, Testvektoren | 2–3 Tage | Frage 1, vor dem ersten Teilen mit anderen |
+| B-E6 | 12 | Liste „Sammlungen je Konto“ für `Aufraeumen` und Vertragstest; `cloud-loeschen` im Test-Client streichen | 1 Tag | vor der Sicherheitsphase |
+| B-E7 | 12 | Gemeinsamer Vertragstest für Go-Server und Kotlin-Attrappen | 1 Tag | Frage 4a |
+| B-E8 | 12 | Holen nach Bytes begrenzen oder Egress-Alarm an den Kill-Switch; nur neue Operationen holen | ½–1 Tag | offen |
+| B-E9 | 12 | Fehlerarten als `sealed class` | ½–1 Tag | offen |
+| B-E10 | 12 | App: `CloudBackup` teilen, gemeinsamer Ablauf mit `CloudShares` | 1 Tag | offen |
 
 ## Offene Fragen an den Entwickler
-Keine.
+Ausführlich in runs/2026-12-22.md.
+1. Format des Teilens vor dem ersten Teilen mit einer anderen Person ändern (B-E5)? Vorschlag: ja.
+2. Vertrauensregeln nach `protokoll` (B-E4)? Vorschlag: ja, zusammen mit 1.
+3. Schließt das Erledigen am Folgetag einen dorthin verschobenen Termin mit? Vorschlag: ja.
+4. Riegel: (a) Vertragstest Server/Attrappen, (b) Import-Test für `protokoll`, (c) `mutate.py --check` in der App-CI? Vorschlag: b und c sofort, a mit 1.
+5. `.claude/review-loop.md` im Backend anlegen und Nachbar-Repos eintragen? Vorschlag: ja.
+6. *Rückgängig* nach *Fertig* auf der Uhr? Vorschlag: ja.
+7. B-E2 und E29 (App) einplanen oder ablehnen? Vorschlag: E29 einplanen, B-E2 ablehnen.
 
 ## Getroffene Entscheidungen
 - 2026-11-01: Architekturbild bestätigt; `.review/` wird versioniert.
@@ -64,3 +76,4 @@ Keine.
 | Lauf | Einheiten | Funde ab minor | abgelehnt/widerlegt | Mutanten unentdeckt | offene Empfehlungen |
 |---|---|---|---|---|---|
 | 11 | 3 | 11 | 2 | 2 von 9 | 1 |
+| 12 (Verbund) | 8 | rund 45 | 0, 7 herabgestuft | 0 von 9 | 9 |
