@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.ValueSource
 
 class FreigabenTest {
 
@@ -69,7 +70,11 @@ class FreigabenTest {
 
         override suspend fun anhaengen(freigabeId: String, operation: NeueOperation) = f(freigabeId).anhaengen(operation)
 
-        override suspend fun operationenHolen(freigabeId: String, ab: Long) = f(freigabeId).log.filter { it.nummer >= ab }.take(seitengroesse)
+        /** Ersetzt die ehrliche Antwort beim Holen der Operationen. */
+        var gefaelscht: ((ab: Long) -> List<ServerOperation>)? = null
+
+        override suspend fun operationenHolen(freigabeId: String, ab: Long) =
+            gefaelscht?.invoke(ab) ?: f(freigabeId).log.filter { it.nummer >= ab }.take(seitengroesse)
     }
 
     /** Merkt sich die letzte eigene Operation je Freigabe, wie die Ablage eines Geräts. */
@@ -450,6 +455,20 @@ class FreigabenTest {
         assertEquals(2L, f.stoerung?.nummer)
         assertEquals(null, f.feld("titel"))
         assertEquals(3, f.operationen.size)
+    }
+
+    // KRITISCH: Das Holen endet immer. Sonst hinge der Abgleich für alle Freigaben.
+    @ParameterizedTest
+    @ValueSource(strings = ["wiederholt dieselbe Seite", "hört nie auf"])
+    fun `lehnt einen Server ab, der beim Holen nicht fertig wird`(fall: String) {
+        val id = als(anna) { anlegen(listOf(ben.buendel), Stufe.STUFE_XWING) }
+        val log = server.freigaben.getValue(id).log.toList()
+        var abrufe = 0
+        server.gefaelscht = { ab ->
+            check(++abrufe < 1_000) { "holt endlos" }
+            if (fall == "hört nie auf") List(100) { log.single().run { ServerOperation(ab + it, operationId, absender, chiffrat) } } else log
+        }
+        assertThrows<FreigabeUngueltig> { als(ben) { oeffnen(id) } }
     }
 
     class GestoertesSchreiben(private val name: String, val versuch: FreigabenTest.(String) -> Unit) {
