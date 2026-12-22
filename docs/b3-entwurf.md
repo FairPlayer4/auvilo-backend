@@ -8,6 +8,9 @@
 > 4.6 (B3-1 bis B3-9), Kap. 10 Frage 5 (X-Wing, Fallback) und Kap. 11 vom
 > 2026-12-18 (B3 im Eigenbetrieb).
 
+> **Änderung geplant:** Format der geteilten Werte und Vertrauensregeln, siehe
+> [b3e-entwurf.md](b3e-entwurf.md) (Entwurf vom 2026-12-22).
+
 ## Ziel
 Zwei Personen teilen einen Reminder, Ende-zu-Ende-verschlüsselt. Der Server
 verteilt nur Chiffrate und entscheidet, wer zugreifen darf. Was geteilt wird und

@@ -35,36 +35,28 @@ Vom Entwickler bestätigt am 2026-11-01.
 | Test hängt an der geprüften Konstante | 2, 3, 4, 5, 11, 12 | Regel in go-review.md und CLAUDE.md (2026-11-02) | teils, beim Teilen gefixt, übriger alter Code nie durchsucht |
 | Schutz nur positiv geprüft (Wirkung der Ablehnung ungetestet) | 7, 8, 9, 10, 11, 12 | – | – |
 | `// KRITISCH:`-Zweig ohne Test | 11 | – | – |
-| Attrappe bildet die Serverregel nicht nach | 9, 10, 11, 12 | vorgeschlagen: gemeinsamer Vertragstest (Frage 4a, B-E7) | – |
+| Attrappe bildet die Serverregel nicht nach | 9, 10, 11, 12 | gemeinsame Attrappe und Vertragstest (E-B3e-9, beschlossen 2026-12-22, mit B3e-1) | – |
 | Entwürfe und Datenschutz-Doku laufen dem Code hinterher | 11 | – | – |
-| Abläufe entstehen außerhalb von `protokoll` | 4, 5, 8, 10, 12 | Regel in CLAUDE.md; vorgeschlagen: Test auf verbotene Importe (Frage 4b) | nein |
+| Abläufe entstehen außerhalb von `protokoll` | 4, 5, 8, 10, 12 | Regel in CLAUDE.md; `ImportregelTest` hält Netz und Dateien aus `protokoll` (2026-12-22); Test gegen Vertrauensregeln in der App mit B3e (E-B3e-6) | nein, ab Lauf 13 prüfen |
 | `speicher.Speicher` und `dienst` wachsen | 4, 8 | kleine Schnittstellen je Dienst (E2, E10, 2026-11-10) | ja, in Lauf 12 nicht beobachtet |
-| stand.md wird Tagebuch | 6, 8, 10 | Kürzungsplan in runs/2026-11-09.md | nein |
 
 ## Empfehlungen
 | Nr. | seit Lauf | Empfehlung | Aufwand | Stand |
 |---|---|---|---|---|
 | B-E1 | 11 | Sitzungs-Token v2: Ablaufzeit mitsignieren, Kennung mit eigenem Label ableiten | klein | auf der Checkliste zur Sicherheitsphase |
-| B-E2 | 6 | stand.md kürzen (Plan in runs/2026-11-09.md) | klein | offen |
-| B-E4 | 12 | Vertrauensregeln des Teilens aus der App nach `protokoll`, samt Kontakt ohne X-Wing | 1–2 Tage | Frage 2 |
-| B-E5 | 12 | Format des Teilens: Erledigt je Person, stabiler Terminname, Gesendetes am Log erkennen, Testvektoren | 2–3 Tage | Frage 1, vor dem ersten Teilen mit anderen |
+| B-E4 | 12 | Vertrauensregeln des Teilens aus der App nach `protokoll`, samt Kontakt ohne X-Wing | 1–2 Tage | beschlossen, b3e-entwurf.md |
+| B-E5 | 12 | Format des Teilens: Erledigt je Person, stabiler Terminname, Gesendetes am Log erkennen, Testvektoren | 2–3 Tage | beschlossen, b3e-entwurf.md |
 | B-E6 | 12 | Liste „Sammlungen je Konto“ für `Aufraeumen` und Vertragstest; `cloud-loeschen` im Test-Client streichen | 1 Tag | vor der Sicherheitsphase |
-| B-E7 | 12 | Gemeinsamer Vertragstest für Go-Server und Kotlin-Attrappen | 1 Tag | Frage 4a |
+| B-E7 | 12 | Gemeinsamer Vertragstest für Go-Server und Kotlin-Attrappen | 1 Tag | beschlossen, b3e-entwurf.md |
 | B-E8 | 12 | Holen nach Bytes begrenzen oder Egress-Alarm an den Kill-Switch; nur neue Operationen holen | ½–1 Tag | offen |
 | B-E9 | 12 | Fehlerarten als `sealed class` | ½–1 Tag | offen |
 | B-E10 | 12 | App: `CloudBackup` teilen, gemeinsamer Ablauf mit `CloudShares` | 1 Tag | offen |
 
 ## Offene Fragen an den Entwickler
-Ausführlich in runs/2026-12-22.md.
-1. Format des Teilens vor dem ersten Teilen mit einer anderen Person ändern (B-E5)? Vorschlag: ja.
-2. Vertrauensregeln nach `protokoll` (B-E4)? Vorschlag: ja, zusammen mit 1.
-3. Schließt das Erledigen am Folgetag einen dorthin verschobenen Termin mit? Vorschlag: ja.
-4. Riegel: (a) Vertragstest Server/Attrappen, (b) Import-Test für `protokoll`, (c) `mutate.py --check` in der App-CI? Vorschlag: b und c sofort, a mit 1.
-5. `.claude/review-loop.md` im Backend anlegen und Nachbar-Repos eintragen? Vorschlag: ja.
-6. *Rückgängig* nach *Fertig* auf der Uhr? Vorschlag: ja.
-7. B-E2 und E29 (App) einplanen oder ablehnen? Vorschlag: E29 einplanen, B-E2 ablehnen.
+Keine aus dem Review. Vier Fragen zum Entwurf stehen in docs/b3e-entwurf.md.
 
 ## Getroffene Entscheidungen
+- 2026-12-22: `stand.md` wird nicht gekürzt (B-E2); die Länge ist kein Fund.
 - 2026-11-01: Architekturbild bestätigt; `.review/` wird versioniert.
 - 2026-11-18: Der review-loop darf `review/<datum>` anlegen (trotz „Feature-Branches nur nach Bestätigung“). Kein Push, kein Merge.
 - 2026-11-02: Regel „Tests prüfen Verhalten, nicht die Konstante“.
