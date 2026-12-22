@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -13,7 +14,6 @@ import (
 
 	v1 "github.com/FairPlayer4/avlreminder-backend/server/gen/avlreminder/v1"
 	"github.com/FairPlayer4/avlreminder-backend/server/gen/avlreminder/v1/avlreminderv1connect"
-	"github.com/FairPlayer4/avlreminder-backend/server/internal/speicher"
 	"github.com/FairPlayer4/avlreminder-backend/server/internal/testhilfe"
 )
 
@@ -29,6 +29,17 @@ func (ts *testServer) freigaben() avlreminderv1connect.FreigabeDienstClient {
 func id(n int) string { return fmt.Sprintf("%032x", n) }
 
 var freigabe1 = id(1)
+
+// Die Grenzen aus freigaben.proto als eigene Zahlen, nicht als Konstanten des
+// Dienstes: Sonst bliebe der Test grün, wenn jemand sie ändert.
+const (
+	umschlagGrenze        = 4 << 10
+	operationGrenze       = 16 << 10
+	mitgliederGrenze      = 20
+	operationenProAbruf   = 100
+	neueFreigabenProTag   = 20
+	neueOperationenProTag = 1000
+)
 
 // umschlagDaten beschreibt einen Umschlag; umschlag() baut ihn.
 type umschlagDaten struct {
@@ -268,7 +279,7 @@ func TestFreigabeAnlegenLehntAb(t *testing.T) {
 		}, connect.CodeInvalidArgument},
 		{"Umschlag zu groß", func(t *testing.T, r *v1.FreigabeAnlegenRequest, kevin, anna, _, _ string) {
 			r.Umschlaege[1] = umschlag(t, umschlagDaten{freigabe: freigabe1, empfaenger: anna, absender: kevin, version: 1, stufe: v1.Stufe_STUFE_XWING,
-				chiffrat: string(make([]byte, MaxUmschlagInhalt))})
+				chiffrat: string(make([]byte, umschlagGrenze))})
 		}, connect.CodeInvalidArgument},
 		{"Umschlag ohne Signatur", func(_ *testing.T, r *v1.FreigabeAnlegenRequest, _, _, _, _ string) {
 			r.Umschlaege[1].Signatur = nil
@@ -283,14 +294,14 @@ func TestFreigabeAnlegenLehntAb(t *testing.T) {
 			r.ErsteOperation.Chiffrat = nil
 		}, connect.CodeInvalidArgument},
 		{"Operation zu groß", func(_ *testing.T, r *v1.FreigabeAnlegenRequest, _, _, _, _ string) {
-			r.ErsteOperation.Chiffrat = make([]byte, MaxOperation+1)
+			r.ErsteOperation.Chiffrat = make([]byte, operationGrenze+1)
 		}, connect.CodeInvalidArgument},
 		{"Mitglied ohne Bündel", func(t *testing.T, r *v1.FreigabeAnlegenRequest, kevin, _, _, ohne string) {
 			r.Mitglieder = append(r.Mitglieder, ohne)
 			r.Umschlaege = append(r.Umschlaege, umschlagVon(t, kevin, ohne))
 		}, connect.CodeFailedPrecondition},
 		{"mehr Mitglieder als erlaubt", func(t *testing.T, r *v1.FreigabeAnlegenRequest, kevin, _, _, _ string) {
-			for i := len(r.Mitglieder); i <= speicher.MaxMitglieder; i++ {
+			for i := len(r.Mitglieder); i <= mitgliederGrenze; i++ {
 				r.Mitglieder = append(r.Mitglieder, id(500+i))
 				r.Umschlaege = append(r.Umschlaege, umschlagVon(t, kevin, id(500+i)))
 			}
@@ -442,6 +453,21 @@ func TestUmschlagAblegen(t *testing.T) {
 	}
 }
 
+// Der größte erlaubte Umschlag geht; über der Grenze: TestFreigabeAnlegenLehntAb.
+func TestUmschlagBisZurGrenze(t *testing.T) {
+	ts := neuerTestServer(t)
+	kevin, anna := ts.teilen(t)
+	d := umschlagDaten{freigabe: freigabe1, empfaenger: anna.kontoID, absender: kevin.kontoID, version: 1, stufe: v1.Stufe_STUFE_KLASSISCH, chiffrat: strings.Repeat("c", umschlagGrenze/2)}
+	d.chiffrat += strings.Repeat("c", umschlagGrenze-len(umschlag(t, d).GetInhalt()))
+	u := umschlag(t, d)
+	if len(u.GetInhalt()) != umschlagGrenze {
+		t.Fatalf("Inhalt hat %d Bytes, erwartet %d", len(u.GetInhalt()), umschlagGrenze)
+	}
+	if err := ts.umschlagAblegen(kevin.sitzung, freigabe1, u); err != nil {
+		t.Error(err)
+	}
+}
+
 // KRITISCH: Ein Umschlag wird nie ersetzt und nie in fremdem Namen abgelegt.
 func TestUmschlagAblegenLehntAb(t *testing.T) {
 	for _, fall := range []struct {
@@ -497,7 +523,7 @@ func TestOperationen(t *testing.T) {
 	}{
 		{"ID im falschen Format", &v1.NeueOperation{OperationId: "x", Chiffrat: []byte("c")}},
 		{"leeres Chiffrat", &v1.NeueOperation{OperationId: id(5)}},
-		{"zu großes Chiffrat", &v1.NeueOperation{OperationId: id(5), Chiffrat: make([]byte, MaxOperation+1)}},
+		{"zu großes Chiffrat", &v1.NeueOperation{OperationId: id(5), Chiffrat: make([]byte, operationGrenze+1)}},
 	} {
 		_, err := ts.operationAnhaengen(anna.sitzung, freigabe1, fall.op)
 		if connect.CodeOf(err) != connect.CodeInvalidArgument {
@@ -505,7 +531,7 @@ func TestOperationen(t *testing.T) {
 		}
 	}
 	// Die größte erlaubte Operation geht.
-	if _, err := ts.operationAnhaengen(anna.sitzung, freigabe1, &v1.NeueOperation{OperationId: id(6), Chiffrat: make([]byte, MaxOperation)}); err != nil {
+	if _, err := ts.operationAnhaengen(anna.sitzung, freigabe1, &v1.NeueOperation{OperationId: id(6), Chiffrat: make([]byte, operationGrenze)}); err != nil {
 		t.Errorf("größte Operation: %v", err)
 	}
 	if ids := ts.opIDs(t, kevin.sitzung); len(ids) != 3 {
@@ -515,21 +541,21 @@ func TestOperationen(t *testing.T) {
 	erwarteCode(t, err, connect.CodeInvalidArgument)
 }
 
-// Ein Abruf liefert höchstens OperationenJeAbruf; der nächste macht weiter.
+// Ein Abruf liefert höchstens 100 Operationen; der nächste macht weiter.
 func TestOperationenHolenInTeilen(t *testing.T) {
 	ts := neuerTestServer(t)
 	kevin, _ := ts.teilen(t)
-	for i := 2; i <= OperationenJeAbruf+5; i++ {
+	for i := 2; i <= operationenProAbruf+5; i++ {
 		if _, err := ts.operationAnhaengen(kevin.sitzung, freigabe1, operation(i)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	erst, err := ts.operationenHolen(kevin.sitzung, freigabe1, 1)
-	if err != nil || len(erst) != OperationenJeAbruf || erst[len(erst)-1].GetNummer() != OperationenJeAbruf {
+	if err != nil || len(erst) != operationenProAbruf || erst[len(erst)-1].GetNummer() != operationenProAbruf {
 		t.Fatalf("erster Abruf = %d Operationen, %v", len(erst), err)
 	}
-	rest, err := ts.operationenHolen(kevin.sitzung, freigabe1, OperationenJeAbruf+1)
-	if err != nil || len(rest) != 5 || rest[0].GetNummer() != OperationenJeAbruf+1 {
+	rest, err := ts.operationenHolen(kevin.sitzung, freigabe1, operationenProAbruf+1)
+	if err != nil || len(rest) != 5 || rest[0].GetNummer() != operationenProAbruf+1 {
 		t.Fatalf("zweiter Abruf = %d Operationen, %v", len(rest), err)
 	}
 }
@@ -547,7 +573,7 @@ func TestFreigabenTageslimits(t *testing.T) {
 			req.Umschlaege[0] = umschlag(t, umschlagDaten{freigabe: id(n), empfaenger: p.kontoID, absender: p.kontoID, version: 1, stufe: v1.Stufe_STUFE_XWING})
 			return ts.freigabeAnlegen(p.sitzung, req)
 		}
-		for i := range NeueFreigabenJeTag {
+		for i := range neueFreigabenProTag {
 			if err := anlegen(kevin, i); err != nil {
 				t.Fatal(err)
 			}
@@ -562,7 +588,7 @@ func TestFreigabenTageslimits(t *testing.T) {
 	t.Run("Operationen", func(t *testing.T) {
 		ts := neuerTestServer(t)
 		kevin, anna := ts.teilen(t)
-		for i := range OperationenJeTag {
+		for i := range neueOperationenProTag {
 			if _, err := ts.operationAnhaengen(kevin.sitzung, freigabe1, operation(10+i)); err != nil {
 				t.Fatalf("Operation %d: %v", i, err)
 			}

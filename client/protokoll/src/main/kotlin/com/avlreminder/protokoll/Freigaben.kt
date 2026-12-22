@@ -295,10 +295,18 @@ class Freigaben(
 
     private suspend fun alleOperationen(freigabeId: String): List<ServerOperation> {
         val alle = mutableListOf<ServerOperation>()
+        var letzte = 0L
         while (true) {
-            val teil = server.operationenHolen(freigabeId, (alle.lastOrNull()?.nummer ?: 0) + 1)
+            val teil = server.operationenHolen(freigabeId, letzte + 1)
             if (teil.isEmpty()) return alle
+            // KRITISCH: Ein Server, der dieselbe Seite wiederholt oder nie aufhört,
+            // soll uns nicht festhalten (wie bei Geraetelog.holen).
+            for (o in teil) {
+                if (o.nummer <= letzte) throw FreigabeUngueltig("Operation ${o.nummer} kommt nach $letzte")
+                letzte = o.nummer
+            }
             alle += teil
+            if (alle.size > MAX_OPERATIONEN) throw FreigabeUngueltig("mehr als $MAX_OPERATIONEN Operationen")
         }
     }
 
@@ -349,6 +357,9 @@ class Freigaben(
     private companion object {
         /** Schlüsselversion; bis zur Rotation (B4) immer 1. */
         const val VERSION = 1
+
+        /** So viele Operationen nimmt der Server je Freigabe an (freigaben.proto). */
+        const val MAX_OPERATIONEN = 10_000
 
         /** Was [aendern] annimmt. */
         val INHALT = setOf(Aenderung.ArtCase.FELD_GESETZT, Aenderung.ArtCase.ELEMENT_HINZUGEFUEGT, Aenderung.ArtCase.ELEMENT_ENTFERNT)

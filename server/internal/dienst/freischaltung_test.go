@@ -272,6 +272,84 @@ func TestNichtFreigeschaltetesGeraetDarfNichtsAendern(t *testing.T) {
 			}
 			return nil
 		}},
+		// B3b (teilen.go): Teilen braucht überall ein freigeschaltetes Gerät, auch
+		// nur lesen (Zusage in freigaben.proto). Der Dienst prüft selbst nichts nach.
+		{"Freigabe anlegen", func(t *testing.T, ts *testServer, k konto) error {
+			ts.eigenesBuendel(t, k)
+			if err := ts.freigabeAnlegen(k.laptopSitzung, anlegenAnfrage(t, k.kontoID, k.kontoID)); err != nil {
+				return err
+			}
+			if n := len(ts.freigabenAuflisten(t, k.handySitzung)); n != 1 {
+				return fmt.Errorf("%d Freigaben danach, erwartet 1", n)
+			}
+			return nil
+		}},
+		{"Freigaben auflisten", func(t *testing.T, ts *testServer, k konto) error {
+			ts.eigeneFreigabe(t, k)
+			res, err := ts.freigaben().FreigabenAuflisten(context.Background(), mitSitzung(&v1.FreigabenAuflistenRequest{}, k.laptopSitzung))
+			if err != nil {
+				return err
+			}
+			if n := len(res.Msg.GetFreigaben()); n != 1 {
+				return fmt.Errorf("%d Freigaben, erwartet 1", n)
+			}
+			return nil
+		}},
+		{"Mitglied hinzufügen", func(t *testing.T, ts *testServer, k konto) error {
+			ts.eigeneFreigabe(t, k)
+			anna := ts.person(t, "google-anna")
+			ts.mitBuendel(t, anna)
+			if _, err := ts.mitgliedHinzufuegen(k.laptopSitzung, freigabe1, anna.kontoID, umschlagVon(t, k.kontoID, anna.kontoID), operation(2)); err != nil {
+				return err
+			}
+			if n := len(ts.freigabenAuflisten(t, anna.sitzung)); n != 1 {
+				return fmt.Errorf("Anna sieht %d Freigaben, erwartet 1", n)
+			}
+			return nil
+		}},
+		{"Umschlag ablegen", func(t *testing.T, ts *testServer, k konto) error {
+			ts.eigeneFreigabe(t, k)
+			u := umschlag(t, umschlagDaten{freigabe: freigabe1, empfaenger: k.kontoID, absender: k.kontoID, version: 1, stufe: v1.Stufe_STUFE_KLASSISCH})
+			if err := ts.umschlagAblegen(k.laptopSitzung, freigabe1, u); err != nil {
+				return err
+			}
+			if liste, err := ts.umschlaegeHolen(k.handySitzung, freigabe1); err != nil || len(liste) != 2 {
+				return fmt.Errorf("%d Umschläge danach, erwartet 2, Fehler %w", len(liste), err)
+			}
+			return nil
+		}},
+		{"Umschläge holen", func(t *testing.T, ts *testServer, k konto) error {
+			ts.eigeneFreigabe(t, k)
+			liste, err := ts.umschlaegeHolen(k.laptopSitzung, freigabe1)
+			if err != nil {
+				return err
+			}
+			if len(liste) != 1 {
+				return fmt.Errorf("%d Umschläge, erwartet 1", len(liste))
+			}
+			return nil
+		}},
+		{"Operation anhängen", func(t *testing.T, ts *testServer, k konto) error {
+			ts.eigeneFreigabe(t, k)
+			if _, err := ts.operationAnhaengen(k.laptopSitzung, freigabe1, operation(2)); err != nil {
+				return err
+			}
+			if ids := ts.opIDs(t, k.handySitzung); len(ids) != 2 {
+				return fmt.Errorf("Log danach = %v, erwartet 2 Operationen", ids)
+			}
+			return nil
+		}},
+		{"Operationen holen", func(t *testing.T, ts *testServer, k konto) error {
+			ts.eigeneFreigabe(t, k)
+			liste, err := ts.operationenHolen(k.laptopSitzung, freigabe1, 1)
+			if err != nil {
+				return err
+			}
+			if len(liste) != 1 {
+				return fmt.Errorf("%d Operationen, erwartet 1", len(liste))
+			}
+			return nil
+		}},
 		{"Sicherung löschen", func(_ *testing.T, ts *testServer, k konto) error {
 			if err := ts.sicherungLoeschen(k.laptopSitzung); err != nil {
 				return err
@@ -297,6 +375,23 @@ func TestNichtFreigeschaltetesGeraetDarfNichtsAendern(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
+	}
+}
+
+// eigenesBuendel veröffentlicht vom Handy aus das Bündel des Kontos.
+func (ts *testServer) eigenesBuendel(t *testing.T, k konto) {
+	t.Helper()
+	if err := ts.buendelVeroeffentlichen(k.handySitzung, buendelBytes(t, k.kontoID, 1), []byte("handy")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// eigeneFreigabe legt vom Handy aus freigabe1 an, mit dem Konto als einzigem Mitglied.
+func (ts *testServer) eigeneFreigabe(t *testing.T, k konto) {
+	t.Helper()
+	ts.eigenesBuendel(t, k)
+	if err := ts.freigabeAnlegen(k.handySitzung, anlegenAnfrage(t, k.kontoID, k.kontoID)); err != nil {
+		t.Fatal(err)
 	}
 }
 
