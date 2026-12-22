@@ -1,7 +1,7 @@
 # Entwurf B3e: Format und Vertrauensregeln des Teilens
 
 > Stand: 2026-12-22. **Bestätigt** (Kevin: „Ja, anfangen“; F1–F4 wie empfohlen).
-> **B3e-1 ist gebaut** (siehe „Umsetzung“), B3e-2 und B3e-3 fehlen noch. Grundlage: Review-Lauf 12
+> **B3e-1 und B3e-2 sind gebaut** (siehe „Umsetzung“), B3e-3 fehlt noch. Grundlage: Review-Lauf 12
 > (`.review/runs/2026-12-22.md`, B-E4, B-E5, B-E7) und Kevins Antwort vom 2026-12-22
 > („Alle Fragen nach Vorschlag“). Entschieden ist damit: das Format ändern, die
 > Vertrauensregeln nach `protokoll` holen, der verschobene Termin (E-B3e-3, Regel 2) und
@@ -177,7 +177,7 @@ Drei Schritte, jeder mit grüner CI. Installiert wird erst danach, zusammen mit 
 1. **B3e-1 Backend (gebaut 2026-12-22):** `EigenesFeldGesetzt` und das Mischen, Rückschritt und Mitglieder in
    `oeffnen`, `KontaktOhneXwing`, gemeinsame Attrappe, Vertragstest. Der Test-Client zieht
    mit.
-2. **B3e-2 App, Regeln und Daten:** Terminname, die drei Regeln, Haken je Person. Schema 15:
+2. **B3e-2 App, Regeln und Daten (gebaut 2026-12-23):** Terminname, die drei Regeln, Haken je Person. Schema 15:
    `occurrence.termin`, `item_done.byOther`, an `share` der letzte gelungene Abgleich,
    „unvollständig“ und „aus Sicherung“. Nur neue Spalten, mit `MigrationTest`. Bestehende
    Reminder ändern sich nicht.
@@ -212,6 +212,25 @@ Drei Schritte, jeder mit grüner CI. Installiert wird erst danach, zusammen mit 
   `kontakt-aktualisieren <konto-id> --ohne-xwing`.
 - Test-Client: `freigabe-eigenes <id> <pfad> [<text>]` setzt ein eigenes Feld.
 - `geteilte-werte.json` (E-B3e-9) entsteht mit B3e-3, wenn die App die neuen Werte schreibt.
+
+### Was in B3e-2 anders wurde als oben beschrieben
+- `ShareCodec` schreibt schon jetzt die eigenen Felder `erledigt/…` und `haken/…`. Die Regeln
+  unterscheiden eigene und fremde Haken, mit der alten gemeinsamen Liste ginge das nicht.
+  Die festen Werte (`geteilte-werte.json`) bleiben bei B3e-3.
+- Die Runde steht im Takt als `runde`. In der App ist sie kein Feld am Reminder, sondern
+  ergibt sich aus dem Namen des offenen oder letzten Termins.
+- *Nach Erledigung*, das am selben geplanten Tag noch einmal kommt, heißt `…/2`. Sonst gälte
+  der zweite Termin als schon erledigt.
+- Setzt eine Person neu an und verschiebt die andere gleichzeitig die alte Runde, gilt die
+  höhere Runde, und der Takt wird noch einmal gesendet.
+- Ein offener Termin von vor Schema 15 bekommt seinen Namen beim ersten Abgleich, ältere
+  erledigte bleiben ohne Namen und werden nicht verglichen.
+- `syncedAt` ist nur auf die Stunde genau, sonst löste jeder Abgleich das nächste Backup aus.
+- Der Test mit zufälliger Reihenfolge fand einen Fehler, den kein Beispiel zeigte: Nahm jemand
+  Runde 2 und dann Runde 1 zurück, blieb Runde 2 für die andere Person erledigt.
+- Für B3e-3 (E-B3e-4) bleibt ein Fall: Wird die Uhrzeit auf eine schon vergangene gelegt, fällt
+  der heutige Termin weg. Nimmt jemand danach sein Erledigt zurück, erfährt es die andere Person
+  nicht.
 
 ## Fragen an Kevin (am 2026-12-22 alle wie empfohlen entschieden)
 1. **[F1]** Einen Haken nimmt nur zurück, wer ihn gesetzt hat? *Empfehlung: ja.*
