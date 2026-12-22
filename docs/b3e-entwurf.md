@@ -119,7 +119,7 @@ zu zweit reicht das; design.md 18.2 sagt künftig „die später gesendete“.
 ### E-B3e-5: Beim ersten Teilen geht keine Vergangenheit mit [F3]
 Gesendet werden Texte, Takt, Punkte und der offene Termin mit seinen Haken, aber keine
 früheren Erledigungen. *Empfehlung: ja.* Wann du in den letzten 60 Tagen erledigt hast,
-geht die andere Person nichts an, und die Vorschau vor dem Teilen sagt davon nichts.
+geht die andere Person nichts an, und die Rückfrage vor dem Teilen erwähnt es nicht.
 
 ### E-B3e-6: Vertrauensregeln liegen in `protokoll`
 Heute prüft App-Code, was ein falscher Server versuchen könnte. Der Test-Client prüft
