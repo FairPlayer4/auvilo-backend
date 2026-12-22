@@ -231,6 +231,9 @@ Drei Schritte, jeder mit grüner CI. Installiert wird erst danach, zusammen mit 
 - Für B3e-3 (E-B3e-4) bleibt ein Fall: Wird die Uhrzeit auf eine schon vergangene gelegt, fällt
   der heutige Termin weg. Nimmt jemand danach sein Erledigt zurück, erfährt es die andere Person
   nicht.
+- Ebenfalls für B3e-3 (E-B3e-5): Wer den heutigen Termin schon erledigt hat und dann erst teilt,
+  schickt dieses Erledigt künftig nicht mit. Die andere Person darf dann nicht mit heute
+  beginnen, sondern mit dem offenen Termin. Der Name des offenen Termins muss also mit.
 
 ## Fragen an Kevin (am 2026-12-22 alle wie empfohlen entschieden)
 1. **[F1]** Einen Haken nimmt nur zurück, wer ihn gesetzt hat? *Empfehlung: ja.*
