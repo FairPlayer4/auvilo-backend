@@ -53,7 +53,7 @@ Vom Entwickler bestätigt am 2026-11-01.
 | B-E10 | 12 | App: `CloudBackup` teilen, gemeinsamer Ablauf mit `CloudShares` | 1 Tag | offen |
 
 ## Offene Fragen an den Entwickler
-Keine aus dem Review. Vier Fragen zum Entwurf stehen in docs/b3e-entwurf.md.
+Keine.
 
 ## Getroffene Entscheidungen
 - 2026-12-22: `stand.md` wird nicht gekürzt (B-E2); die Länge ist kein Fund.

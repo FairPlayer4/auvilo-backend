@@ -33,6 +33,7 @@ class Element(
  * deutet.
  *
  *  - `FeldGesetzt`: Last-Writer-Wins je Pfad nach [Zeitstempel].
+ *  - `EigenesFeldGesetzt`: ebenso, aber je Pfad und Absender; siehe [eigeneFelder].
  *  - `ElementHinzugefuegt` / `ElementEntfernt`: Listen als Mengen (OR-Set). Ein
  *    Entfernen nennt die Hinzufügungen, die es gesehen hat, und entfernt nur
  *    diese; eine gleichzeitige Hinzufügung bleibt. Der Wert eines Elements ist
@@ -44,11 +45,19 @@ class Element(
  */
 class Freigabeinhalt private constructor(
     val felder: Map<String, Feldwert>,
+    /**
+     * Je Pfad der Wert jedes Mitglieds, nach Konto-ID (E-B3e-1).
+     *
+     * KRITISCH: Das Konto ist der Absender aus der geprüften Signatur, nie ein
+     * Teil des Pfads. Nur so kann niemand das „erledigt“ einer anderen Person
+     * setzen oder löschen.
+     */
+    val eigeneFelder: Map<String, Map<String, Feldwert>>,
     /** Je Liste die vorhandenen Elemente nach Element-ID. */
     val listen: Map<String, Map<String, Element>>,
 ) {
     companion object {
-        val LEER = Freigabeinhalt(emptyMap(), emptyMap())
+        val LEER = Freigabeinhalt(emptyMap(), emptyMap(), emptyMap())
 
         /**
          * Mischt die inhaltlichen Änderungen aus [operationen]. Nur Operationen,
@@ -56,6 +65,7 @@ class Freigabeinhalt private constructor(
          */
         fun aus(operationen: List<GeleseneOperation>): Freigabeinhalt {
             val felder = HashMap<String, Feldwert>()
+            val eigene = HashMap<String, HashMap<String, Feldwert>>()
             // Je (Liste, Element): Hinzufügungen nach operation_id, mit Wert und Zeitstempel.
             val hinzu = HashMap<Pair<String, String>, HashMap<String, Feldwert>>()
             val entfernt = HashMap<Pair<String, String>, HashSet<String>>()
@@ -63,15 +73,12 @@ class Freigabeinhalt private constructor(
                 op.inhalt.aenderungenList.forEachIndexed { i, a ->
                     val zeit = zeitstempel(op, i)
                     when (a.artCase) {
-                        Aenderung.ArtCase.FELD_GESETZT -> {
-                            val alt = felder[a.feldGesetzt.pfad]
-                            if (alt == null || alt.gesetzt < zeit) felder[a.feldGesetzt.pfad] = Feldwert(a.feldGesetzt.wert.toByteArray(), zeit)
-                        }
+                        Aenderung.ArtCase.FELD_GESETZT -> felder.setzen(a.feldGesetzt.pfad, a.feldGesetzt.wert.toByteArray(), zeit)
+                        Aenderung.ArtCase.EIGENES_FELD_GESETZT ->
+                            eigene.getOrPut(a.eigenesFeldGesetzt.pfad, ::HashMap).setzen(op.absender, a.eigenesFeldGesetzt.wert.toByteArray(), zeit)
                         Aenderung.ArtCase.ELEMENT_HINZUGEFUEGT -> {
                             val e = a.elementHinzugefuegt
-                            val je = hinzu.getOrPut(e.liste to e.elementId, ::HashMap)
-                            val alt = je[op.operationId]
-                            if (alt == null || alt.gesetzt < zeit) je[op.operationId] = Feldwert(e.wert.toByteArray(), zeit)
+                            hinzu.getOrPut(e.liste to e.elementId, ::HashMap).setzen(op.operationId, e.wert.toByteArray(), zeit)
                         }
                         Aenderung.ArtCase.ELEMENT_ENTFERNT -> {
                             val e = a.elementEntfernt
@@ -88,7 +95,13 @@ class Freigabeinhalt private constructor(
                 val juengste = bleiben.values.maxByOrNull { it.gesetzt } ?: continue
                 listen.getOrPut(schluessel.first, ::HashMap)[schluessel.second] = Element(juengste.wert, bleiben.keys.toSet())
             }
-            return Freigabeinhalt(felder, listen)
+            return Freigabeinhalt(felder, eigene, listen)
+        }
+
+        /** Last-Writer-Wins: setzt [wert] nur, wenn er jünger ist als der bekannte. */
+        private fun HashMap<String, Feldwert>.setzen(schluessel: String, wert: ByteArray, zeit: Zeitstempel) {
+            val alt = this[schluessel]
+            if (alt == null || alt.gesetzt < zeit) this[schluessel] = Feldwert(wert, zeit)
         }
 
         private fun zeitstempel(op: GeleseneOperation, stelle: Int): Zeitstempel {

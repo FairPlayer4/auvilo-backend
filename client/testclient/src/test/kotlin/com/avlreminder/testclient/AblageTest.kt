@@ -71,6 +71,19 @@ class AblageTest {
         assertNull(ablage.eigeneOperationen("pc", "k").laden("f1"))
     }
 
+    // KRITISCH (E-B3e-6): Beides steht in einer Datei; das eine löscht das andere nicht.
+    @Test
+    fun `gesehene Nummer und eigene Operation bleiben beide gemerkt`() {
+        val ablage = Ablage(ordner)
+        assertEquals(0L, ablage.eigeneOperationen("handy", "k").gesehen("f1"))
+        ablage.eigeneOperationen("handy", "k").gesehenSpeichern("f1", 7)
+        ablage.eigeneOperationen("handy", "k").speichern("f1", EigeneOperation(2, "op2"))
+        ablage.eigeneOperationen("handy", "k").gesehenSpeichern("f2", 3)
+        val gelesen = ablage.eigeneOperationen("handy", "k")
+        assertEquals(7L, gelesen.gesehen("f1"))
+        assertEquals(EigeneOperation(2, "op2"), gelesen.laden("f1"))
+    }
+
     // Wechselt ein Gerätename das Konto, gelten Kontakte und Log-Stand des alten nicht.
     @Test
     fun `Kontakte, Log-Stand und eigene Operationen eines anderen Kontos werden abgelehnt`() {

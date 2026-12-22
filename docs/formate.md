@@ -142,12 +142,15 @@ die Formatkennung: Ein neues Format bekommt `…/v2`.
   Mitglied. Ab B3c prüft er das Log als Ganzes: Nummer je Absender und `geraet`
   ab 1 ohne Lücke, Vorgänger weiter vorn im Log (leer nur bei der ersten), nicht
   vor der vorigen Operation desselben Geräts, die eigene zuletzt angenommene
-  Operation vorhanden ([b3-entwurf.md](b3-entwurf.md), „B3c im Einzelnen“).
+  Operation vorhanden ([b3-entwurf.md](b3-entwurf.md), „B3c im Einzelnen“). Ab B3e
+  außerdem: Das Log reicht mindestens so weit wie beim letzten Lesen, und Mitglied ist
+  nur, wen die Person erwartet ([b3e-entwurf.md](b3e-entwurf.md), E-B3e-6).
 - `geraet` (ab B3c): Geräte-ID des schreibenden Geräts; leer bei Operationen aus
   B3b, die je Konto zählen. `ElementEntfernt.hinzufuegungen` (ab B3c): die
   `operation_id` der Hinzufügungen, die das Entfernen wegnimmt.
 - Mischen: `FeldGesetzt` nach Uhr (Millisekunden, Zähler), dann Konto-ID,
-  `operation_id`, Stelle in der Operation; Listen als Menge, ein Element hat den
+  `operation_id`, Stelle in der Operation; `EigenesFeldGesetzt` (B3e) ebenso, aber je
+  Pfad und Absender, sodass jedes Mitglied seinen eigenen Wert hat; Listen als Menge, ein Element hat den
   Wert der jüngsten Hinzufügung, die kein Entfernen nennt.
 - Die erste Operation (Nummer 1 im Log) enthält genau `Angelegt` mit Stufe und
   Mitgliedern; nur sie darf `Angelegt` enthalten. Regeln zu Herabstufung und

@@ -50,6 +50,8 @@ class Freigabeverwaltung private constructor(
     val stufe: Stufe,
     /** Konto-IDs in der Reihenfolge des Beitritts. */
     val mitglieder: List<String>,
+    /** Je Mitglied die Nummer der Operation, mit der es dazukam; 1 = von Anfang an. */
+    val beitritt: Map<String, Long>,
     val herabstufungen: List<Herabstufung>,
     val abgelehnt: List<AbgelehnteOperation>,
 ) {
@@ -98,6 +100,8 @@ class Freigabeverwaltung private constructor(
             stand.anwenden(erste, erste.inhalt.aenderungenList.drop(1))?.let {
                 throw FreigabeUngueltig("Erste Operation: $it")
             }
+            val beitritt = LinkedHashMap<String, Long>()
+            stand.mitglieder.forEach { beitritt[it] = erste.nummer }
             val abgelehnt = mutableListOf<AbgelehnteOperation>()
             for (op in log.drop(1)) {
                 val grund = if (!stand.istMitglied(op.absender)) {
@@ -106,8 +110,9 @@ class Freigabeverwaltung private constructor(
                     stand.anwenden(op, op.inhalt.aenderungenList)
                 }
                 if (grund != null) abgelehnt += AbgelehnteOperation(op.nummer, grund)
+                stand.mitglieder.forEach { beitritt.putIfAbsent(it, op.nummer) }
             }
-            return Freigabeverwaltung(stufe, stand.mitglieder.toList(), stand.herabstufungen.toList(), abgelehnt)
+            return Freigabeverwaltung(stufe, stand.mitglieder.toList(), beitritt, stand.herabstufungen.toList(), abgelehnt)
         }
     }
 
@@ -148,7 +153,9 @@ class Freigabeverwaltung private constructor(
                         neueHerabstufungen[i] = h.copy(zugestimmt = h.zugestimmt + op.absender)
                     }
                     // Inhaltliche Änderungen mischt Freigabeinhalt; für die Verwaltung zählen sie nicht.
-                    Aenderung.ArtCase.FELD_GESETZT, Aenderung.ArtCase.ELEMENT_HINZUGEFUEGT, Aenderung.ArtCase.ELEMENT_ENTFERNT -> Unit
+                    Aenderung.ArtCase.FELD_GESETZT, Aenderung.ArtCase.EIGENES_FELD_GESETZT,
+                    Aenderung.ArtCase.ELEMENT_HINZUGEFUEGT, Aenderung.ArtCase.ELEMENT_ENTFERNT,
+                    -> Unit
                     else -> return "Änderung unbekannt"
                 }
             }

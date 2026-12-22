@@ -106,8 +106,9 @@ class Kontakte(
      * @throws BuendelFehlt wenn die Person (noch) kein Bündel veröffentlicht hat.
      * @throws BuendelUngueltig wenn es nicht zum QR-Code passt.
      * @throws BuendelRueckschritt wenn es älter ist als das bekannte.
+     * @throws KontaktOhneXwing wie bei [aktualisieren].
      */
-    suspend fun hinzufuegen(code: Kontaktcode): Hinzugefuegt {
+    suspend fun hinzufuegen(code: Kontaktcode, ohneXwing: Boolean = false): Hinzugefuegt {
         if (code.kontoId == eigeneKontoId) throw KontaktcodeUngueltig("Das ist die eigene Kontaktzeile")
         val neu = holen(code.kontoId, code.fingerabdruck)
         val liste = ablage.laden()
@@ -115,7 +116,7 @@ class Kontakte(
         val ergebnis = when {
             alt == null -> Hinzugefuegt.Neu(neu)
             alt.fingerabdruck == neu.fingerabdruck -> {
-                neu.pruefeNachfolgerVon(alt)
+                neu.pruefeNachfolgerVon(alt, ohneXwing)
                 Hinzugefuegt.Bekannt(neu)
             }
             else -> Hinzugefuegt.Ersetzt(neu, alt.fingerabdruck)
@@ -130,13 +131,16 @@ class Kontakte(
      * KRITISCH: Gegen den Fingerabdruck aus dem QR-Code und das bekannte Bündel
      * ([Personenbuendel.pruefeNachfolgerVon]); bei einem Fehler bleibt das alte.
      *
+     * @param ohneXwing nur nach ausdrücklicher Zustimmung der Person an diesem Gerät
+     *   (E-B3e-7): nimmt auch ein Bündel an, dem der X-Wing-Schlüssel jetzt fehlt.
      * @throws NoSuchElementException wenn es den Kontakt nicht gibt.
+     * @throws KontaktOhneXwing wenn der X-Wing-Schlüssel fehlt und niemand zugestimmt hat.
      */
-    suspend fun aktualisieren(kontoId: String): Personenbuendel {
+    suspend fun aktualisieren(kontoId: String, ohneXwing: Boolean = false): Personenbuendel {
         val liste = ablage.laden()
         val alt = liste.find { it.kontoId == kontoId }?.geprueft() ?: throw NoSuchElementException("Kein Kontakt $kontoId")
         val neu = holen(kontoId, alt.fingerabdruck)
-        neu.pruefeNachfolgerVon(alt)
+        neu.pruefeNachfolgerVon(alt, ohneXwing)
         ablegen(liste, neu)
         return neu
     }

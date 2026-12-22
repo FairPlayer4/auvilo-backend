@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization) // nur für die Testvektoren (JSON)
     alias(libs.plugins.protobuf)
     `java-library`
+    `java-test-fixtures` // Attrappen, die auch die Tests der App nutzen (E-B3e-9)
 }
 
 dependencies {

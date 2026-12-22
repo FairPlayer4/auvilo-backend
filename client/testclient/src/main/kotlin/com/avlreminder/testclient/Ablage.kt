@@ -79,7 +79,12 @@ private data class GespeicherterLogstand(val kontoId: String, val nummer: Long, 
 /** Was ein Gerät sich über die Datensicherung seines Kontos merkt. */
 /** Je Freigabe die letzte eigene Operation, die der Server angenommen hat (B3-5). */
 @Serializable
-private data class GespeicherteEigeneOperationen(val kontoId: String, val freigaben: Map<String, GespeicherteEigene> = emptyMap())
+private data class GespeicherteEigeneOperationen(
+    val kontoId: String,
+    val freigaben: Map<String, GespeicherteEigene> = emptyMap(),
+    /** Je Freigabe die höchste gesehene Nummer (E-B3e-6); fehlt in Dateien von vorher. */
+    val gesehen: Map<String, Long> = emptyMap(),
+)
 
 @Serializable
 private data class GespeicherteEigene(val nummer: Long, val operationId: String)
@@ -211,22 +216,29 @@ class Ablage(private val ordner: File) {
         }
     }
 
-    /** Die letzten eigenen Operationen dieses Geräts je Freigabe (B3-5). */
+    /** Die letzten eigenen Operationen und gesehenen Nummern dieses Geräts je Freigabe (B3-5, E-B3e-6). */
     fun eigeneOperationen(name: String, kontoId: String): EigeneOperationenAblage = object : EigeneOperationenAblage {
         private val datei = datei("eigene", name, "json")
 
-        private fun alle(): Map<String, GespeicherteEigene> {
-            if (!datei.exists()) return emptyMap()
+        private fun alle(): GespeicherteEigeneOperationen {
+            if (!datei.exists()) return GespeicherteEigeneOperationen(kontoId)
             val e = lies<GespeicherteEigeneOperationen>(datei)
             if (e.kontoId != kontoId) throw Bedienfehler("Gerät \"$name\" hat die Operationen eines anderen Kontos - anderen Gerätenamen wählen oder $datei löschen.")
-            return e.freigaben
+            return e
         }
 
-        override fun laden(freigabeId: String) = alle()[freigabeId]?.let { EigeneOperation(it.nummer, it.operationId) }
+        override fun laden(freigabeId: String) = alle().freigaben[freigabeId]?.let { EigeneOperation(it.nummer, it.operationId) }
 
         override fun speichern(freigabeId: String, letzte: EigeneOperation) {
-            val neu = alle() + (freigabeId to GespeicherteEigene(letzte.nummer, letzte.operationId))
-            schreibe(datei, json.encodeToString(GespeicherteEigeneOperationen(kontoId, neu)))
+            val e = alle()
+            schreibe(datei, json.encodeToString(e.copy(freigaben = e.freigaben + (freigabeId to GespeicherteEigene(letzte.nummer, letzte.operationId)))))
+        }
+
+        override fun gesehen(freigabeId: String) = alle().gesehen[freigabeId] ?: 0
+
+        override fun gesehenSpeichern(freigabeId: String, nummer: Long) {
+            val e = alle()
+            schreibe(datei, json.encodeToString(e.copy(gesehen = e.gesehen + (freigabeId to nummer))))
         }
     }
 

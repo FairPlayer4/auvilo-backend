@@ -10,9 +10,17 @@ class BuendelUngueltig(grund: String, ursache: Throwable? = null) : Exception(gr
 
 /**
  * Ein neues Bündel passt nicht zu dem, das wir von dieser Person schon kennen:
- * ältere Version, andere Bytes bei gleicher Version oder ohne X-Wing (E-B3-1).
+ * ältere Version oder andere Bytes bei gleicher Version (E-B3-1).
  */
 class BuendelRueckschritt(grund: String) : Exception(grund)
+
+/**
+ * Ein Kontakt hat ein neues, gültig signiertes Bündel ohne X-Wing-Schlüssel
+ * (E-B3e-7), meist wegen eines älteren Geräts. Das ist kein Fehler des Servers:
+ * Fälschen kann er es nicht. Neue Freigaben wären nur klassisch verschlüsselt;
+ * darum gilt es erst, wenn die Person zustimmt.
+ */
+class KontaktOhneXwing(val kontoId: String, version: Long) : Exception("$kontoId hat in Version $version keinen X-Wing-Schlüssel mehr")
 
 /**
  * Das geprüfte Bündel einer Person (E-B3-1, signiert.proto): ihre öffentlichen
@@ -40,11 +48,13 @@ class Personenbuendel private constructor(
      * KRITISCH: Der Server kann ein älteres Bündel ausliefern (die Signatur
      * stimmt ja). Darum nie eine kleinere Version, bei gleicher Version nur
      * dieselben Bytes, und ein verschwundener X-Wing-Schlüssel ist eine
-     * Herabstufung, die erst mit der Zustimmung aus E-B3-5 gilt (B3b).
+     * Herabstufung, die erst mit der Zustimmung dieser Person gilt (E-B3e-7).
      *
+     * @param ohneXwing die Person hat zugestimmt, dass neue Freigaben nur klassisch sind.
      * @throws BuendelRueckschritt wenn nicht.
+     * @throws KontaktOhneXwing wenn der X-Wing-Schlüssel fehlt und [ohneXwing] nicht gesetzt ist.
      */
-    fun pruefeNachfolgerVon(bekannt: Personenbuendel) {
+    fun pruefeNachfolgerVon(bekannt: Personenbuendel, ohneXwing: Boolean) {
         require(bekannt.kontoId == kontoId && bekannt.fingerabdruck == fingerabdruck) {
             "Bündel verschiedener Personen verglichen"
         }
@@ -54,9 +64,7 @@ class Personenbuendel private constructor(
         if (version == bekannt.version && signiert.inhalt != bekannt.signiert.inhalt) {
             throw BuendelRueckschritt("Version $version mit anderem Inhalt als bekannt")
         }
-        if (bekannt.kannXwing && !kannXwing) {
-            throw BuendelRueckschritt("X-Wing-Schlüssel fehlt in Version $version (Herabstufung)")
-        }
+        if (bekannt.kannXwing && !kannXwing && !ohneXwing) throw KontaktOhneXwing(kontoId, version)
     }
 
     companion object {

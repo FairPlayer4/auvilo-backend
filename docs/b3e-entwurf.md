@@ -1,10 +1,11 @@
 # Entwurf B3e: Format und Vertrauensregeln des Teilens
 
-> Stand: 2026-12-22. **Entwurf, noch nicht gebaut.** Grundlage: Review-Lauf 12
+> Stand: 2026-12-22. **Bestätigt** (Kevin: „Ja, anfangen“; F1–F4 wie empfohlen).
+> **B3e-1 ist gebaut** (siehe „Umsetzung“), B3e-2 und B3e-3 fehlen noch. Grundlage: Review-Lauf 12
 > (`.review/runs/2026-12-22.md`, B-E4, B-E5, B-E7) und Kevins Antwort vom 2026-12-22
 > („Alle Fragen nach Vorschlag“). Entschieden ist damit: das Format ändern, die
 > Vertrauensregeln nach `protokoll` holen, der verschobene Termin (E-B3e-3, Regel 2) und
-> der gemeinsame Test für Server und Attrappen. **[F]** = noch offen, mit Empfehlung.
+> der gemeinsame Test für Server und Attrappen. **[F]** = war eine Frage, jetzt wie empfohlen entschieden.
 > Ergänzt [b3-entwurf.md](b3-entwurf.md) und design.md 18 der App.
 
 ## Ziel
@@ -173,7 +174,7 @@ mehr auf. *Empfehlung: ein Tag*, ohne Benachrichtigung. Kürzer meldete es jeden
 ## Umsetzung
 Drei Schritte, jeder mit grüner CI. Installiert wird erst danach, zusammen mit K50–K55.
 
-1. **B3e-1 Backend:** `EigenesFeldGesetzt` und das Mischen, Rückschritt und Mitglieder in
+1. **B3e-1 Backend (gebaut 2026-12-22):** `EigenesFeldGesetzt` und das Mischen, Rückschritt und Mitglieder in
    `oeffnen`, `KontaktOhneXwing`, gemeinsame Attrappe, Vertragstest. Der Test-Client zieht
    mit.
 2. **B3e-2 App, Regeln und Daten:** Terminname, die drei Regeln, Haken je Person. Schema 15:
@@ -199,7 +200,20 @@ Drei Schritte, jeder mit grüner CI. Installiert wird erst danach, zusammen mit 
 - Ein gesperrtes Gerät, das sich selbst wieder einträgt: vor B4 klären.
 - Zwei eigene Geräte mit demselben Konto (design.md 18.7).
 
-## Fragen an Kevin
+### Was in B3e-1 anders wurde als oben beschrieben
+- `oeffnen` und `aendern` verlangen die erwarteten Mitglieder als Parameter ohne
+  Vorgabewert. `null` heißt „nicht prüfen“ und steht nur im Test-Client, der die
+  Mitglieder anzeigt und dritte Personen aufnehmen kann.
+- Für die höchste gesehene Nummer zählen nur lesbare Operationen. Sonst könnte der Server
+  eine Operation durch Müll ersetzen. Aus einem gestörten Log merkt sich das Gerät nichts.
+- Die App nutzt die neuen Prüfungen schon (`einladung`, `besteStufe`, erwartete Person) und
+  meldet einen Kontakt ohne X-Wing richtig. Die Rückfrage mit Zustimmung kommt mit B3e-3;
+  bis dahin lässt sich mit dieser Person nicht neu teilen. Im Test-Client:
+  `kontakt-aktualisieren <konto-id> --ohne-xwing`.
+- Test-Client: `freigabe-eigenes <id> <pfad> [<text>]` setzt ein eigenes Feld.
+- `geteilte-werte.json` (E-B3e-9) entsteht mit B3e-3, wenn die App die neuen Werte schreibt.
+
+## Fragen an Kevin (am 2026-12-22 alle wie empfohlen entschieden)
 1. **[F1]** Einen Haken nimmt nur zurück, wer ihn gesetzt hat? *Empfehlung: ja.*
 2. **[F2]** Holt Anna einen verschobenen Termin nach, während meiner schon klingelt, ist
    meiner auch erledigt? *Empfehlung: ja.*
