@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -449,6 +450,21 @@ func TestUmschlagAblegen(t *testing.T) {
 	erwarteCodeOderOK(t, ts.umschlagAblegen(anna.sitzung, freigabe1, klassisch), 0)
 	if u, err := ts.umschlaegeHolen(kevin.sitzung, freigabe1); err != nil || len(u) != 2 {
 		t.Errorf("Kevins Umschläge = %v, %v; erwartet 2", u, err)
+	}
+}
+
+// Der größte erlaubte Umschlag geht; über der Grenze: TestFreigabeAnlegenLehntAb.
+func TestUmschlagBisZurGrenze(t *testing.T) {
+	ts := neuerTestServer(t)
+	kevin, anna := ts.teilen(t)
+	d := umschlagDaten{freigabe: freigabe1, empfaenger: anna.kontoID, absender: kevin.kontoID, version: 1, stufe: v1.Stufe_STUFE_KLASSISCH, chiffrat: strings.Repeat("c", umschlagGrenze/2)}
+	d.chiffrat += strings.Repeat("c", umschlagGrenze-len(umschlag(t, d).GetInhalt()))
+	u := umschlag(t, d)
+	if len(u.GetInhalt()) != umschlagGrenze {
+		t.Fatalf("Inhalt hat %d Bytes, erwartet %d", len(u.GetInhalt()), umschlagGrenze)
+	}
+	if err := ts.umschlagAblegen(kevin.sitzung, freigabe1, u); err != nil {
+		t.Error(err)
 	}
 }
 
