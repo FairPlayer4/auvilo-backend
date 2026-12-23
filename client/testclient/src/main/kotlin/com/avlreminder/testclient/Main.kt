@@ -20,13 +20,19 @@ import com.avlreminder.protokoll.FreigabeUngueltig
 import com.avlreminder.protokoll.Freigaben
 import com.avlreminder.protokoll.FreigabenGrenze
 import com.avlreminder.protokoll.Geraetelog
+import com.avlreminder.protokoll.Identitaet
+import com.avlreminder.protokoll.Logstand
+import com.avlreminder.protokoll.LogstandAblage
+import com.avlreminder.protokoll.Schluesselbund
 import com.avlreminder.protokoll.FreigabeAktionUnzulaessig
 import com.avlreminder.protokoll.HerabstufungNoetig
+import com.avlreminder.protokoll.KontaktOhneXwing
 import com.avlreminder.protokoll.LogGestoert
 import com.avlreminder.protokoll.Personenbuendel
 import com.avlreminder.protokoll.UmschlagNichtErlaubt
 import com.avlreminder.protokoll.UmschlagUngueltig
 import com.avlreminder.protokoll.inhalt.v1.Aenderung
+import com.avlreminder.protokoll.inhalt.v1.EigenesFeldGesetzt
 import com.avlreminder.protokoll.inhalt.v1.ElementHinzugefuegt
 import com.avlreminder.protokoll.inhalt.v1.FeldGesetzt
 import com.avlreminder.schnittstelle.v1.Stufe
@@ -71,6 +77,7 @@ import com.avlreminder.verbindung.ServerDiagnoseAblage
 import com.avlreminder.verbindung.ServerGeraete
 import com.avlreminder.verbindung.ServerGeraeteLog
 import com.avlreminder.verbindung.ServerPersonen
+import com.avlreminder.verbindung.ServerXwingSchluessel
 import com.avlreminder.verbindung.ServerKonto
 import com.avlreminder.verbindung.ServerKontoLoeschen
 import com.avlreminder.verbindung.ServerSicherungsAblage
@@ -121,8 +128,9 @@ private const val HILFE = """Befehle:
                     Kontaktzeile einer anderen Person annehmen; holt ihr Bündel
                     und prüft es gegen den Fingerabdruck
   kontakte          Kontakte mit Fingerabdruck und Bündel-Version auflisten
-  kontakt-aktualisieren <konto-id>
-                    Bündel eines Kontakts neu holen und prüfen
+  kontakt-aktualisieren <konto-id> [--ohne-xwing]
+                    Bündel eines Kontakts neu holen und prüfen; mit --ohne-xwing auch,
+                    wenn sein X-Wing-Schlüssel weggefallen ist (dann nur klassisch)
   geraete-log       Geräte-Log prüfen und mit der Geräteliste vergleichen (E-B3-2)
   freigabe-anlegen <konto-id>...
                     Freigabe mit diesen Kontakten anlegen (klassisch, der
@@ -133,6 +141,8 @@ private const val HILFE = """Befehle:
                     Kontakt in die Freigabe aufnehmen
   freigabe-schreiben <id> <text>
                     Feld „notiz“ setzen (wie freigabe-feld <id> notiz <text>)
+  freigabe-eigenes <id> <pfad> [<text>]
+                    Feld nur für dieses Konto setzen, z. B. erledigt/2026-12-22/1; ohne Text zurücknehmen
   freigabe-feld <id> <pfad> <text>
                     Feld setzen (Last-Writer-Wins, nur Testdaten)
   freigabe-element <id> <liste> <element-id> <text>
@@ -238,13 +248,15 @@ private suspend fun ausfuehren(args: List<String>) {
         rest == listOf("kontakt-zeigen") -> werkzeug.kontaktZeigen()
         rest.size == 2 && rest[0] == "kontakt-hinzufuegen" -> werkzeug.kontaktHinzufuegen(rest[1])
         rest == listOf("kontakte") -> werkzeug.kontakte()
-        rest.size == 2 && rest[0] == "kontakt-aktualisieren" -> werkzeug.kontaktAktualisieren(rest[1])
+        rest.size == 2 && rest[0] == "kontakt-aktualisieren" -> werkzeug.kontaktAktualisieren(rest[1], ohneXwing = false)
+        rest.size == 3 && rest[0] == "kontakt-aktualisieren" && rest[2] == "--ohne-xwing" -> werkzeug.kontaktAktualisieren(rest[1], ohneXwing = true)
         rest == listOf("geraete-log") -> werkzeug.geraeteLog()
         rest.size >= 2 && rest[0] == "freigabe-anlegen" -> werkzeug.freigabeAnlegen(rest.drop(1))
         rest == listOf("freigaben") -> werkzeug.freigaben()
         rest.size == 2 && rest[0] == "freigabe" -> werkzeug.freigabe(rest[1])
         rest.size == 3 && rest[0] == "freigabe-aufnehmen" -> werkzeug.freigabeAufnehmen(rest[1], rest[2])
         rest.size >= 3 && rest[0] == "freigabe-schreiben" -> werkzeug.freigabeFeld(rest[1], "notiz", rest.drop(2).joinToString(" "))
+        rest.size in 3..4 && rest[0] == "freigabe-eigenes" -> werkzeug.freigabeEigenes(rest[1], rest[2], rest.getOrElse(3) { "" })
         rest.size >= 4 && rest[0] == "freigabe-feld" -> werkzeug.freigabeFeld(rest[1], rest[2], rest.drop(3).joinToString(" "))
         rest.size >= 5 && rest[0] == "freigabe-element" -> werkzeug.freigabeElement(rest[1], rest[2], rest[3], rest.drop(4).joinToString(" "))
         rest.size == 4 && rest[0] == "freigabe-entfernen" -> werkzeug.freigabeEntfernen(rest[1], rest[2], rest[3])
@@ -325,7 +337,7 @@ private class Werkzeug(
         println("Fingerabdruck: ${ergebnis.bund.person.oeffentlich.fingerabdruck()}")
         // Neu und AusBackup heißen: Das Gerät ist jetzt freigeschaltet.
         if (ergebnis !is Eingerichtet.Vorhanden || ergebnis.freigeschaltet) {
-            teilenEinrichten(ablage.sitzung(name), ergebnis.bund.person)
+            teilenEinrichten(ablage.sitzung(name), ergebnis.bund)
         }
     }
 
@@ -334,24 +346,30 @@ private class Werkzeug(
      * dieses Gerät ins Geräte-Log eintragen (E-B3-2); beides nur, wenn es fehlt.
      * Bestehende Geräte holen so beim ersten Anmelden mit B3 ihren Eintrag nach.
      */
-    private suspend fun teilenEinrichten(s: GespeicherteSitzung, person: Personenschluessel) {
-        val buendel = Kontakte.eigenesVeroeffentlichen(person, s.kontoId, ServerPersonen(verbindung, s.token))
-        logEintragen(s, person, s.geraetId, GeraeteLogArt.GERAETE_LOG_ART_FREIGESCHALTET)
+    private suspend fun teilenEinrichten(s: GespeicherteSitzung, bund: Schluesselbund) {
+        val buendel = identitaet(s, bund).einrichten().buendel
         println("Bündel Version ${buendel.version} veröffentlicht, Gerät im Geräte-Log.")
     }
 
-    /** Trägt [geraetId] ins Geräte-Log ein und merkt sich den neuen Stand. */
-    private suspend fun logEintragen(s: GespeicherteSitzung, person: Personenschluessel, geraetId: String, art: GeraeteLogArt) {
-        // X-Wing kann der Test-Client nicht (B3b); die App trägt es ab Android 17 ein.
-        val log = Geraetelog.eintragen(
-            ServerGeraeteLog(verbindung, s.token), s.kontoId, person, geraetId, art,
-            kannXwing = false, bekannt = ablage.logstand(name, s.kontoId),
-        )
-        ablage.logstandSpeichern(name, s.kontoId, log.stand)
-    }
+    /**
+     * Geräte-Log, X-Wing-Schlüssel und Bündel dieses Kontos ([Identitaet], B3d-1).
+     * X-Wing kann der Test-Client nicht; er trägt sich als klassisch ein.
+     */
+    private fun identitaet(s: GespeicherteSitzung, bund: Schluesselbund) = Identitaet(
+        s.kontoId, s.geraetId, bund,
+        ServerGeraeteLog(verbindung, s.token), ServerPersonen(verbindung, s.token), ServerXwingSchluessel(verbindung, s.token),
+        xwing = null,
+        stand = object : LogstandAblage {
+            override fun laden() = ablage.logstand(name, s.kontoId)
 
-    private fun person(s: GespeicherteSitzung): Personenschluessel =
-        (ablage.schluessel(name, s.kontoId) ?: throw Bedienfehler("Auf diesem Gerät sind noch keine Schlüssel - zuerst anmelden.")).bund.person
+            override fun speichern(stand: Logstand?) = ablage.logstandSpeichern(name, s.kontoId, stand)
+        },
+    )
+
+    private fun bund(s: GespeicherteSitzung): Schluesselbund =
+        (ablage.schluessel(name, s.kontoId) ?: throw Bedienfehler("Auf diesem Gerät sind noch keine Schlüssel - zuerst anmelden.")).bund
+
+    private fun person(s: GespeicherteSitzung): Personenschluessel = bund(s).person
 
     suspend fun erneuern() {
         val anmeldung = anmeldung()
@@ -376,37 +394,30 @@ private class Werkzeug(
 
     suspend fun sperren(geraetId: String) {
         val s = ablage.sitzung(name)
-        val person = ablage.schluessel(name, s.kontoId)?.bund?.person
-        val gesperrt = GeraeteLogArt.GERAETE_LOG_ART_GESPERRT
+        val bund = ablage.schluessel(name, s.kontoId)?.bund
         if (geraetId == s.geraetId) {
             // Erst ins Log: Danach gilt die Sitzung nicht mehr. Ein nicht
             // freigeschaltetes Gerät darf nicht ins Log, sich aber sperren.
-            if (person != null) {
-                try {
-                    logEintragen(s, person, geraetId, gesperrt)
-                } catch (_: GeraetNichtFreigeschaltet) {
-                    // Es stand ohnehin nicht als freigeschaltet im Log.
-                }
-            }
+            if (bund != null) identitaet(s, bund).diesesGeraetSperren()
             ServerGeraete(verbindung, s.token).sperren(geraetId)
             return println("Dieses Gerät ist gesperrt (abgemeldet).")
         }
         ServerGeraete(verbindung, s.token).sperren(geraetId)
-        if (person != null) logEintragen(s, person, geraetId, gesperrt)
-        println("Gerät $geraetId gesperrt" + if (person != null) " und im Geräte-Log eingetragen." else ".")
+        if (bund != null) identitaet(s, bund).anderesGeraet(geraetId, GeraeteLogArt.GERAETE_LOG_ART_GESPERRT)
+        println("Gerät $geraetId gesperrt" + if (bund != null) " und im Geräte-Log eingetragen." else ".")
     }
 
     suspend fun freischalten(geraetId: String) {
         val s = ablage.sitzung(name)
         ServerGeraete(verbindung, s.token).freischalten(geraetId)
         // E-B3-2: Das freischaltende Gerät signiert den Eintrag.
-        logEintragen(s, person(s), geraetId, GeraeteLogArt.GERAETE_LOG_ART_FREIGESCHALTET)
+        identitaet(s, bund(s)).anderesGeraet(geraetId, GeraeteLogArt.GERAETE_LOG_ART_FREIGESCHALTET)
         println("Gerät $geraetId freigeschaltet und im Geräte-Log eingetragen.")
     }
 
     suspend fun kontaktZeigen() {
         val s = ablage.sitzung(name)
-        val buendel = Kontakte.eigenesVeroeffentlichen(person(s), s.kontoId, ServerPersonen(verbindung, s.token))
+        val buendel = identitaet(s, bund(s)).einrichten().buendel
         println("Kontaktzeile (beim Gegenüber mit \"kontakt-hinzufuegen\" eingeben):")
         println()
         println("    ${Kontaktcode(s.kontoId, buendel.fingerabdruck).text}")
@@ -416,7 +427,11 @@ private class Werkzeug(
 
     suspend fun kontaktHinzufuegen(zeile: String) {
         val s = ablage.sitzung(name)
-        val ergebnis = kontakteVon(s).hinzufuegen(Kontaktcode.lesen(zeile))
+        val ergebnis = try {
+            kontakteVon(s).hinzufuegen(Kontaktcode.lesen(zeile))
+        } catch (e: KontaktOhneXwing) {
+            throw Bedienfehler("${e.message}. Zustimmen mit \"kontakt-aktualisieren ${e.kontoId} --ohne-xwing\".")
+        }
         val b = ergebnis.buendel
         when (ergebnis) {
             is Kontakte.Hinzugefuegt.Neu -> println("Kontakt ${b.kontoId} aufgenommen.")
@@ -435,10 +450,12 @@ private class Werkzeug(
         for (b in alle) println("${b.kontoId}  ${b.fingerabdruck}  Version ${b.version}  ${if (b.kannXwing) "X-Wing" else "klassisch"}")
     }
 
-    suspend fun kontaktAktualisieren(kontoId: String) {
+    suspend fun kontaktAktualisieren(kontoId: String, ohneXwing: Boolean) {
         val s = ablage.sitzung(name)
         val b = try {
-            kontakteVon(s).aktualisieren(kontoId)
+            kontakteVon(s).aktualisieren(kontoId, ohneXwing)
+        } catch (e: KontaktOhneXwing) {
+            throw Bedienfehler("${e.message}. Neue Freigaben wären nur klassisch verschlüsselt. Einverstanden? Dann mit \"--ohne-xwing\" wiederholen.")
         } catch (_: NoSuchElementException) {
             throw Bedienfehler("Kein Kontakt $kontoId - siehe \"kontakte\".")
         }
@@ -499,7 +516,7 @@ private class Werkzeug(
 
     suspend fun freigabe(id: String) {
         val s = ablage.sitzung(name)
-        val f = freigabenVon(s).oeffnen(id)
+        val f = freigabenVon(s).oeffnen(id, erwartet = null) // Die Mitglieder zeigt die Ausgabe.
         val v = f.verwaltung
         println("Freigabe $id: ${stufe(v.stufe)}, eigener Umschlag ${stufe(f.eigeneStufe)}")
         println("Mitglieder (aus dem signierten Log): ${v.mitglieder.joinToString()}")
@@ -511,11 +528,14 @@ private class Werkzeug(
         // Nur Testinhalte (CLAUDE.md): Der Test-Client schreibt nie echte Daten.
         println("Inhalt (gemischt):")
         for ((pfad, w) in f.inhalt.felder.toSortedMap()) println("  $pfad = ${w.wert.toString(Charsets.UTF_8)}")
+        for ((pfad, je) in f.inhalt.eigeneFelder.toSortedMap()) {
+            for ((konto, w) in je.toSortedMap()) println("  $pfad ($konto) = ${w.wert.toString(Charsets.UTF_8)}")
+        }
         for ((liste, elemente) in f.inhalt.listen.toSortedMap()) {
             for ((element, e) in elemente.toSortedMap()) println("  $liste[$element] = ${e.wert.toString(Charsets.UTF_8)}")
         }
         f.stoerung?.let {
-            val ab = it.nummer?.let { n -> "ab Operation $n zählt nichts" } ?: "eine eigene Operation fehlt"
+            val ab = it.nummer?.let { n -> "ab Operation $n zählt nichts" } ?: "am Ende fehlt etwas"
             println("WARNUNG: Log gestört ($ab): ${it.grund}. Dieses Gerät schreibt nicht mehr in die Freigabe.")
         }
         for (h in v.herabstufungen) {
@@ -537,7 +557,16 @@ private class Werkzeug(
         val aenderung = Aenderung.newBuilder()
             .setFeldGesetzt(FeldGesetzt.newBuilder().setPfad(pfad).setWert(ByteString.copyFromUtf8(text)))
             .build()
-        println("Operation ${freigabenVon(s).aendern(id, listOf(aenderung))} angehängt.")
+        println("Operation ${freigabenVon(s).aendern(id, listOf(aenderung), erwartet = null)} angehängt.")
+    }
+
+    /** Setzt ein Feld, das nur für dieses Konto gilt (E-B3e-1); leerer Text = zurückgenommen. */
+    suspend fun freigabeEigenes(id: String, pfad: String, text: String) {
+        val s = ablage.sitzung(name)
+        val aenderung = Aenderung.newBuilder()
+            .setEigenesFeldGesetzt(EigenesFeldGesetzt.newBuilder().setPfad(pfad).setWert(ByteString.copyFromUtf8(text)))
+            .build()
+        println("Operation ${freigabenVon(s).aendern(id, listOf(aenderung), erwartet = null)} angehängt.")
     }
 
     suspend fun freigabeElement(id: String, liste: String, element: String, text: String) {
@@ -545,14 +574,14 @@ private class Werkzeug(
         val aenderung = Aenderung.newBuilder()
             .setElementHinzugefuegt(ElementHinzugefuegt.newBuilder().setListe(liste).setElementId(element).setWert(ByteString.copyFromUtf8(text)))
             .build()
-        println("Operation ${freigabenVon(s).aendern(id, listOf(aenderung))} angehängt.")
+        println("Operation ${freigabenVon(s).aendern(id, listOf(aenderung), erwartet = null)} angehängt.")
     }
 
     suspend fun freigabeEntfernen(id: String, liste: String, element: String) {
         val s = ablage.sitzung(name)
         val freigaben = freigabenVon(s)
-        val aenderung = freigaben.entfernen(freigaben.oeffnen(id), liste, element)
-        println("Operation ${freigaben.aendern(id, listOf(aenderung))} angehängt.")
+        val aenderung = freigaben.entfernen(freigaben.oeffnen(id, erwartet = null), liste, element)
+        println("Operation ${freigaben.aendern(id, listOf(aenderung), erwartet = null)} angehängt.")
     }
 
     suspend fun freigabeHerabstufen(id: String) {

@@ -1,6 +1,7 @@
 package com.avlreminder.protokoll
 
 import com.avlreminder.protokoll.inhalt.v1.Aenderung
+import com.avlreminder.protokoll.inhalt.v1.EigenesFeldGesetzt
 import com.avlreminder.protokoll.inhalt.v1.ElementEntfernt
 import com.avlreminder.protokoll.inhalt.v1.ElementHinzugefuegt
 import com.avlreminder.protokoll.inhalt.v1.FeldGesetzt
@@ -30,6 +31,9 @@ class FreigabeinhaltTest {
         fun setze(pfad: String, wert: String): Aenderung =
             Aenderung.newBuilder().setFeldGesetzt(FeldGesetzt.newBuilder().setPfad(pfad).setWert(ByteString.copyFromUtf8(wert))).build()
 
+        fun eigenes(pfad: String, wert: String): Aenderung =
+            Aenderung.newBuilder().setEigenesFeldGesetzt(EigenesFeldGesetzt.newBuilder().setPfad(pfad).setWert(ByteString.copyFromUtf8(wert))).build()
+
         fun hinzu(element: String, wert: String, liste: String = "punkte"): Aenderung = Aenderung.newBuilder()
             .setElementHinzugefuegt(ElementHinzugefuegt.newBuilder().setListe(liste).setElementId(element).setWert(ByteString.copyFromUtf8(wert)))
             .build()
@@ -43,11 +47,14 @@ class FreigabeinhaltTest {
             i.felder.mapValues { it.value.wert.toString(Charsets.UTF_8) } to
                 i.listen.mapValues { l -> l.value.mapValues { it.value.wert.toString(Charsets.UTF_8) } }
 
+        fun eigene(i: Freigabeinhalt) = i.eigeneFelder.mapValues { p -> p.value.mapValues { it.value.wert.toString(Charsets.UTF_8) } }
+
         class Fall(
             private val name: String,
             val ops: List<GeleseneOperation>,
             val felder: Map<String, String> = emptyMap(),
             val punkte: Map<String, String> = emptyMap(),
+            val eigene: Map<String, Map<String, String>> = emptyMap(),
         ) {
             override fun toString() = name
         }
@@ -56,6 +63,10 @@ class FreigabeinhaltTest {
         fun faelle() = listOf(
             Fall("spätere Uhr gewinnt", listOf(op("1", B, 2_000, 0, setze("titel", "neu")), op("2", A, 1_000, 0, setze("titel", "alt"))), felder = mapOf("titel" to "neu")),
             Fall("bei gleicher Zeit gewinnt der höhere Zähler", listOf(op("1", B, 1_000, 2, setze("titel", "neu")), op("2", A, 1_000, 1, setze("titel", "alt"))), felder = mapOf("titel" to "neu")),
+            // KRITISCH (E-B3e-1): Der Absender der Operation bestimmt, wessen Wert es ist.
+            Fall("eigenes Feld: jede Person hat ihren Wert", listOf(op("1", A, 1_000, 0, eigenes("e", "Anna")), op("2", B, 2_000, 0, eigenes("e", "Ben"))), eigene = mapOf("e" to mapOf(A to "Anna", B to "Ben"))),
+            Fall("eigenes Feld: der spätere Wert derselben Person gilt", listOf(op("1", A, 2_000, 0, eigenes("e", "")), op("2", A, 1_000, 0, eigenes("e", "alt"))), eigene = mapOf("e" to mapOf(A to ""))),
+            Fall("eigenes und gemeinsames Feld mit gleichem Pfad sind getrennt", listOf(op("1", A, 1_000, 0, setze("e", "alle"), eigenes("e", "Anna"))), felder = mapOf("e" to "alle"), eigene = mapOf("e" to mapOf(A to "Anna"))),
             // S3: Gleichstand der Uhr entscheidet die Konto-ID, auf allen Geräten gleich.
             Fall("gleiche Uhr: die höhere Konto-ID gewinnt", listOf(op("1", B, 1_000, 0, setze("titel", "von Ben")), op("2", A, 1_000, 0, setze("titel", "von Anna"))), felder = mapOf("titel" to "von Ben")),
             Fall("in einer Operation gewinnt die letzte Änderung", listOf(op("1", A, 1_000, 0, setze("titel", "erst"), setze("titel", "dann"))), felder = mapOf("titel" to "dann")),
@@ -88,7 +99,8 @@ class FreigabeinhaltTest {
                 val id = "op$n"
                 val aenderungen = (1..r.nextInt(1, 4)).map {
                     val element = "e${r.nextInt(3)}"
-                    when (r.nextInt(3)) {
+                    when (r.nextInt(4)) {
+                        3 -> eigenes("g${r.nextInt(2)}", "w$n-$it")
                         0 -> setze("f${r.nextInt(3)}", "w$n-$it")
                         1 -> hinzu(element, "w$n-$it").also { hinzugefuegt += element to id }
                         else -> weg(element, *hinzugefuegt.filter { it.first == element && r.nextBoolean() }.map { it.second }.toTypedArray())
@@ -105,6 +117,7 @@ class FreigabeinhaltTest {
         val (felder, listen) = sicht(Freigabeinhalt.aus(fall.ops))
         assertEquals(fall.felder, felder)
         assertEquals(fall.punkte, listen["punkte"].orEmpty())
+        assertEquals(fall.eigene, eigene(Freigabeinhalt.aus(fall.ops)))
     }
 
     // KRITISCH (E-B3-7): Dieselbe Menge an Operationen ergibt in jeder Reihenfolge
@@ -118,6 +131,7 @@ class FreigabeinhaltTest {
         repeat(25) {
             val gemischt = Freigabeinhalt.aus(ops.shuffled(r))
             assertEquals(sicht(erwartet), sicht(gemischt))
+            assertEquals(eigene(erwartet), eigene(gemischt))
             assertEquals(erwartet.listen.mapValues { l -> l.value.mapValues { it.value.hinzufuegungen } }, gemischt.listen.mapValues { l -> l.value.mapValues { it.value.hinzufuegungen } })
             assertEquals(erwartet.felder.mapValues { it.value.gesetzt }, gemischt.felder.mapValues { it.value.gesetzt })
         }

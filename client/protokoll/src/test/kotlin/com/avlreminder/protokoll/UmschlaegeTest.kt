@@ -6,6 +6,7 @@ import com.avlreminder.schnittstelle.v1.UmschlagInhalt
 import com.google.protobuf.ByteString
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -57,6 +58,17 @@ class UmschlaegeTest {
         assertThrows<IllegalArgumentException> {
             Umschlaege.verpacken(schluessel, FREIGABE, 1, ben.buendel, Stufe.STUFE_XWING, carl.schluessel, KONTO_CARL, null)
         }
+    }
+
+    // KRITISCH (E-B3e-7): Die App sagt dann „dieses Handy kann das nicht“ statt „die Daten passen
+    // nicht zusammen“. Das darf nur ein echter Umschlag auslösen, kein gefälschter.
+    @Test
+    fun `ein echter X-Wing-Umschlag auf einem Gerät ohne X-Wing hat einen eigenen Fehler`() {
+        fun ohneXwing(u: Umschlag) = Umschlaege.entpacken(u, FREIGABE, KONTO_BEN, ben.schluessel, { alle[it]?.buendel }, null)
+        assertThrows<GeraetOhneXwing> { ohneXwing(vonAnna()) }
+        val gefaelscht = assertThrows<UmschlagUngueltig> { ohneXwing(umgebaut(signierer = carl.schluessel) {}) }
+        assertFalse(gefaelscht is GeraetOhneXwing)
+        derselbeSchluessel(ohneXwing(vonAnna(stufe = Stufe.STUFE_KLASSISCH)))
     }
 
     /** Ein Ablehnungsfall: was Ben bekommt und wie er es liest. */
@@ -115,10 +127,6 @@ class UmschlaegeTest {
             },
             Fall("X-Wing verpackt, als klassisch ausgegeben") { entpacken(umgebaut { stufe = Stufe.STUFE_KLASSISCH }) },
             Fall("ohne Stufe") { entpacken(umgebaut { stufe = Stufe.STUFE_UNSPECIFIED }) },
-            Fall("X-Wing auf einem Gerät ohne X-Wing") {
-                val u = vonAnna()
-                Umschlaege.entpacken(u, FREIGABE, KONTO_BEN, ben.schluessel, { alle[it]?.buendel }, null)
-            },
             Fall("Chiffrat leer") { entpacken(umgebaut { chiffrat = ByteString.EMPTY }) },
             Fall("Inhalt kein UmschlagInhalt") {
                 val inhalt = byteArrayOf(0x0a, 0x7f)

@@ -86,6 +86,20 @@ object XwingSchluessel {
         throw XwingSchluesselVorhanden()
     }
 
+    /**
+     * Holt den X-Wing-Schlüssel des Kontos, ohne einen zu erzeugen: für ein Gerät,
+     * das X-Wing kann, während das Bündel klassisch ist (ein anderes Gerät kann es
+     * nicht, B3-9). Umschläge aus der Zeit davor öffnet es damit weiter.
+     *
+     * @return null, wenn das Konto noch keinen hat.
+     */
+    suspend fun holen(
+        tresor: SymmetrischerSchluessel,
+        kontoId: String,
+        server: XwingSchluesselServer,
+        plattform: XwingPlattform,
+    ): GeladenerXwingSchluessel? = server.holen()?.let { oeffnen(it, tresor, kontoId, plattform) }
+
     private fun oeffnen(
         chiffrat: ByteArray,
         tresor: SymmetrischerSchluessel,

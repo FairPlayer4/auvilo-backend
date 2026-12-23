@@ -111,7 +111,7 @@ class LogpruefungTest {
     @ParameterizedTest
     @MethodSource("ehrlicheSichten")
     fun `nimmt an`(s: Sicht) {
-        assertNull(Logpruefung.pruefen(s.log, s.strom, s.eigene))
+        assertNull(Logpruefung.pruefen(s.log, s.strom, s.eigene, gesehen = 0))
     }
 
     // KRITISCH (B3-5): Jede Manipulation des Servers fällt auf, an der ersten
@@ -119,7 +119,7 @@ class LogpruefungTest {
     @ParameterizedTest
     @MethodSource("gestoerteSichten")
     fun `erkennt`(s: Sicht) {
-        val stoerung = Logpruefung.pruefen(s.log, s.strom, s.eigene)
+        val stoerung = Logpruefung.pruefen(s.log, s.strom, s.eigene, gesehen = 0)
         assertNotNull(stoerung)
         assertEquals(s.erwartet, stoerung!!.nummer)
         assertTrue(stoerung.grund.contains(s.grund), stoerung.grund)

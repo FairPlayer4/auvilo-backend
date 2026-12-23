@@ -6,6 +6,14 @@ import (
 	"testing"
 )
 
+// Die Grenzen aus freigaben.proto als eigene Zahlen, nicht als Konstanten des
+// Speichers: Sonst bliebe der Test grün, wenn jemand sie ändert.
+const (
+	mitgliederGrenze  = 20
+	freigabenGrenze   = 100
+	operationenGrenze = 10000
+)
+
 // Die Entscheidungen für Freigaben an den Grenzen. Der Vertragstest prüft
 // sie für beide Umsetzungen, aber nicht mit 10.000 Operationen.
 
@@ -25,8 +33,8 @@ func TestDarfAnhaengen(t *testing.T) {
 		wantErr  error
 	}{
 		{"Mitglied", &Freigabe{Mitglieder: []string{"a", "b"}, LetzteNummer: 5}, "b", nil},
-		{"letzte erlaubte Operation", &Freigabe{Mitglieder: []string{"a"}, LetzteNummer: MaxOperationen - 1}, "a", nil},
-		{"lehnt Operation über der Grenze ab", &Freigabe{Mitglieder: []string{"a"}, LetzteNummer: MaxOperationen}, "a", ErrFreigabeVoll},
+		{"letzte erlaubte Operation", &Freigabe{Mitglieder: []string{"a"}, LetzteNummer: operationenGrenze - 1}, "a", nil},
+		{"lehnt Operation über der Grenze ab", &Freigabe{Mitglieder: []string{"a"}, LetzteNummer: operationenGrenze}, "a", ErrFreigabeVoll},
 		{"lehnt Nicht-Mitglied ab", &Freigabe{Mitglieder: []string{"a"}, LetzteNummer: 1}, "c", ErrNichtGefunden},
 		{"lehnt unbekannte Freigabe ab", nil, "a", ErrNichtGefunden},
 	} {
@@ -48,13 +56,13 @@ func TestDarfAufnehmen(t *testing.T) {
 		wantErr   error
 	}{
 		{"neues Mitglied", &Freigabe{Mitglieder: []string{"a"}}, "a", "c", 0, nil},
-		{"bis zur Grenze der Mitglieder", &Freigabe{Mitglieder: mitgliederListe(MaxMitglieder - 1)}, "m0", "neu", 0, nil},
-		{"lehnt Mitglied über der Grenze ab", &Freigabe{Mitglieder: mitgliederListe(MaxMitglieder)}, "m0", "neu", 0, ErrZuVieleMitglieder},
-		{"Konto bis zur Grenze der Freigaben", &Freigabe{Mitglieder: []string{"a"}}, "a", "c", MaxFreigabenJeKonto - 1, nil},
-		{"lehnt Konto mit zu vielen Freigaben ab", &Freigabe{Mitglieder: []string{"a"}}, "a", "c", MaxFreigabenJeKonto, ErrZuVieleFreigaben},
+		{"bis zur Grenze der Mitglieder", &Freigabe{Mitglieder: mitgliederListe(mitgliederGrenze - 1)}, "m0", "neu", 0, nil},
+		{"lehnt Mitglied über der Grenze ab", &Freigabe{Mitglieder: mitgliederListe(mitgliederGrenze)}, "m0", "neu", 0, ErrZuVieleMitglieder},
+		{"Konto bis zur Grenze der Freigaben", &Freigabe{Mitglieder: []string{"a"}}, "a", "c", freigabenGrenze - 1, nil},
+		{"lehnt Konto mit zu vielen Freigaben ab", &Freigabe{Mitglieder: []string{"a"}}, "a", "c", freigabenGrenze, ErrZuVieleFreigaben},
 		{"lehnt vorhandenes Mitglied ab", &Freigabe{Mitglieder: []string{"a", "c"}}, "a", "c", 0, ErrVergeben},
 		{"lehnt Absender ab, der nicht Mitglied ist", &Freigabe{Mitglieder: []string{"a"}}, "b", "c", 0, ErrNichtGefunden},
-		{"lehnt volle Freigabe ab", &Freigabe{Mitglieder: []string{"a"}, LetzteNummer: MaxOperationen}, "a", "c", 0, ErrFreigabeVoll},
+		{"lehnt volle Freigabe ab", &Freigabe{Mitglieder: []string{"a"}, LetzteNummer: operationenGrenze}, "a", "c", 0, ErrFreigabeVoll},
 	} {
 		t.Run(fall.name, func(t *testing.T) {
 			if err := darfAufnehmen(fall.f, fall.absender, fall.konto, fall.freigaben); !errors.Is(err, fall.wantErr) {
@@ -77,12 +85,12 @@ func TestDarfAnlegen(t *testing.T) {
 		wantErr   error
 	}{
 		{"neue Freigabe", nil, neu(2), []int{0, 3}, false, nil},
-		{"bis zur Grenze der Mitglieder", nil, neu(MaxMitglieder), nil, false, nil},
-		{"lehnt zu viele Mitglieder ab", nil, neu(MaxMitglieder + 1), nil, false, ErrZuVieleMitglieder},
-		{"Mitglied bis zur Grenze der Freigaben", nil, neu(2), []int{0, MaxFreigabenJeKonto - 1}, false, nil},
-		{"lehnt Mitglied mit zu vielen Freigaben ab", nil, neu(2), []int{0, MaxFreigabenJeKonto}, false, ErrZuVieleFreigaben},
+		{"bis zur Grenze der Mitglieder", nil, neu(mitgliederGrenze), nil, false, nil},
+		{"lehnt zu viele Mitglieder ab", nil, neu(mitgliederGrenze + 1), nil, false, ErrZuVieleMitglieder},
+		{"Mitglied bis zur Grenze der Freigaben", nil, neu(2), []int{0, freigabenGrenze - 1}, false, nil},
+		{"lehnt Mitglied mit zu vielen Freigaben ab", nil, neu(2), []int{0, freigabenGrenze}, false, ErrZuVieleFreigaben},
 		{"Wiederholung mit gleicher Prüfsumme", []byte("summe"), neu(2), nil, true, nil},
-		{"Wiederholung zählt keine Freigaben nach", []byte("summe"), neu(2), []int{MaxFreigabenJeKonto, MaxFreigabenJeKonto}, true, nil},
+		{"Wiederholung zählt keine Freigaben nach", []byte("summe"), neu(2), []int{freigabenGrenze, freigabenGrenze}, true, nil},
 		{"lehnt vergebene ID ab", []byte("andere"), neu(2), nil, false, ErrVergeben},
 		{"lehnt vergebene ID ohne Prüfsumme ab", []byte{}, neu(2), nil, false, ErrVergeben},
 	} {

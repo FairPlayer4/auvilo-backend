@@ -16,14 +16,20 @@ data class Logstoerung(
 data class EigeneOperation(val nummer: Long, val operationId: String)
 
 /**
- * Wo sich ein Gerät seine letzte angenommene Operation je Freigabe merkt (B3-5).
- * Nur so merkt es, wenn der Server sie später weglässt und es selbst die Nummer
- * sonst neu vergeben würde. Liegt nur auf diesem Gerät.
+ * Was sich ein Gerät je Freigabe über das Log merkt (B3-5, E-B3e-6): seine letzte
+ * angenommene Operation und die höchste Nummer, die es gesehen hat. Nur so merkt
+ * es, wenn der Server später etwas weglässt. Liegt nur auf diesem Gerät.
  */
 interface EigeneOperationenAblage {
     fun laden(freigabeId: String): EigeneOperation?
 
     fun speichern(freigabeId: String, letzte: EigeneOperation)
+
+    /** Die höchste Nummer eines ungestörten Logs, die dieses Gerät gelesen hat; 0 = noch keine. */
+    fun gesehen(freigabeId: String): Long
+
+    /** Merkt sich [nummer]. [Freigaben] ruft das nur mit einer höheren als der bekannten auf. */
+    fun gesehenSpeichern(freigabeId: String, nummer: Long)
 }
 
 /**
@@ -36,6 +42,8 @@ interface EigeneOperationenAblage {
  *  3. Der Vorgänger liegt nicht vor der vorigen Operation desselben Stroms: Ein
  *     Gerät kennt seine eigenen Operationen.
  *  4. Die letzte eigene Operation, die der Server angenommen hat, steht im Log.
+ *  5. Das Log reicht mindestens so weit wie beim letzten Lesen (E-B3e-6). Es zählen
+ *     nur lesbare Operationen: Sonst könnte der Server eine durch Müll ersetzen.
  *
  * KRITISCH: Signaturen allein erkennen kein Weglassen („Person entfernt“, eine
  * Terminabsage). Ein Server, der Mitglieder in getrennten Verläufen hält, fällt
@@ -47,9 +55,10 @@ object Logpruefung {
      * @param log die lesbaren Operationen in der Reihenfolge des Servers.
      * @param eigenerStrom dieses Gerät.
      * @param letzteEigene die letzte eigene Operation, die der Server angenommen hat (Ablage).
+     * @param gesehen die höchste Nummer, die dieses Gerät schon gelesen hat (Ablage); 0 = keine.
      * @return die erste Störung, oder null, wenn alles zusammenpasst.
      */
-    fun pruefen(log: List<GeleseneOperation>, eigenerStrom: Strom, letzteEigene: EigeneOperation?): Logstoerung? {
+    fun pruefen(log: List<GeleseneOperation>, eigenerStrom: Strom, letzteEigene: EigeneOperation?, gesehen: Long): Logstoerung? {
         val position = HashMap<String, Int>()
         val letzte = HashMap<Strom, Pair<Long, Int>>()
         log.forEachIndexed { i, op ->
@@ -78,6 +87,8 @@ object Logpruefung {
             val da = log.any { Strom.von(it) == eigenerStrom && it.inhalt.nummer == e.nummer && it.operationId == e.operationId }
             if (!da) return Logstoerung(null, "Eigene Operation ${e.nummer} (${e.operationId}) fehlt im Log")
         }
+        val letzteNummer = log.maxOfOrNull { it.nummer } ?: 0
+        if (letzteNummer < gesehen) return Logstoerung(null, "Log endet bei $letzteNummer, gesehen war schon $gesehen")
         return null
     }
 

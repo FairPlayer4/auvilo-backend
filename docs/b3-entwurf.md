@@ -8,6 +8,9 @@
 > 4.6 (B3-1 bis B3-9), Kap. 10 Frage 5 (X-Wing, Fallback) und Kap. 11 vom
 > 2026-12-18 (B3 im Eigenbetrieb).
 
+> **Änderung geplant:** Format der geteilten Werte und Vertrauensregeln, siehe
+> [b3e-entwurf.md](b3e-entwurf.md) (Entwurf vom 2026-12-22).
+
 ## Ziel
 Zwei Personen teilen einen Reminder, Ende-zu-Ende-verschlüsselt. Der Server
 verteilt nur Chiffrate und entscheidet, wer zugreifen darf. Was geteilt wird und
@@ -194,7 +197,7 @@ denselben Stand.
 F4 lässt offen, was geteilt wird, bis die Reminder in der App fertig sind.
 **Entschieden:** ein einzelner Reminder mit Text, Zeitplan, Checkliste und
 Erledigt-Status; Verlauf und Nachweis-Text später. Fotos, Audio und Standort nie
-(App 8.4). Das genaue Feld-Mapping steht im kurzen App-Entwurf für B3d.
+(App 8.4). Das genaue Feld-Mapping steht in der App (design.md 18.1).
 
 ### E-B3-9: Konto löschen und Freigaben (bestätigt 2026-12-18)
 Beim Löschen eines Kontos (B1, auch der tägliche Job `aufraeumen`):
@@ -397,7 +400,7 @@ die Tabellen in `FreigabeinhaltTest` ab.
   eines anderen zurück, merkt das niemand, bis eine spätere Operation sie als
   Vorgänger nennt oder der Absender selbst nachsieht. Ohne zweiten Kanal zwischen
   den Mitgliedern geht das nicht.
-- **Gefunden, für B3d:** Wer ein Mitglied nicht als Kontakt hat (Einladen geht
+- **Gefunden, für B4:** Wer ein Mitglied nicht als Kontakt hat (Einladen geht
   nur mit Kontakt, E-B3-4), kann dessen Operationen nicht prüfen; ab drei
   Personen meldet die Log-Prüfung dann eine Störung, sobald jemand eine solche
   Operation als Vorgänger nennt. Vorschlag: Der Einladende schreibt den
@@ -483,7 +486,13 @@ Checkliste zum Zurücksetzen ([b2b-entwurf.md](b2b-entwurf.md), Punkt 2).
 3. **B3c – Operationen und Konflikte:** Operation, Log-Prüfung, Mischen (E-B3-6,
    E-B3-7); Konto löschen erweitern (E-B3-9).
 4. **B3d – App:** QR, Einladung, ein geteilter Reminder (E-B3-8), Nachsehen beim
-   Start und periodisch. Eigener kurzer Entwurf im App-Repo.
+   Start und periodisch. Beschrieben im App-Repo (design.md 18).
+   Aufgeteilt (2026-12-20): **B3d-1** Identität – `Identitaet` in `protokoll` fasst
+   Geräte-Log, Bündel und X-Wing-Schlüssel zusammen (einrichten, dieses Gerät sperren,
+   Abweichung zur Server-Liste), die App nutzt es beim Einrichten, beim Abmelden, etwa
+   täglich und beim Öffnen von „Teilen“, Kontakte per QR-Code; **B3d-2** ein geteilter
+   Reminder (2026-12-22, nur App). Drittperson, Herabstufen in der Oberfläche, Austreten, Push und Snapshots
+   kommen mit B4.
 
 Jeder Schritt endet mit grüner CI, Deploy und Cloud-Test.
 

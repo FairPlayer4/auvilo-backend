@@ -1,0 +1,19 @@
+{
+    "beschreibung": "Die Werte eines geteilten Reminders, je ein Beispiel (docs/formate.md, „Werte eines geteilten Reminders“, E-B3e-9). ShareVectorsTest in der App prüft, dass sie genau so geschrieben und so gelesen werden. wert ist JSON in UTF-8, null = leer. Ein Beispiel nie ändern, sobald Personen teilen: Das andere Handy kann eine ältere App haben. Erfundene Daten.",
+    "werte": [
+        {"name": "Titel", "art": "feld", "pfad": "titel", "wert": {"v": 1, "text": "Bad putzen"}},
+        {"name": "Warum", "art": "feld", "pfad": "warum", "wert": {"v": 1, "text": "Besuch kommt"}},
+        {"name": "kein Warum", "art": "feld", "pfad": "warum", "wert": null},
+        {"name": "täglich, der erste Termin des Tages ist schon erledigt", "art": "feld", "pfad": "takt", "wert": {"v": 1, "art": "taeglich", "zeiten": ["08:00", "20:30"], "offen": "2026-12-22/2"}},
+        {"name": "Wochentage", "art": "feld", "pfad": "takt", "wert": {"v": 1, "art": "wochentage", "zeiten": ["07:05"], "tage": [1, 7], "offen": "2026-12-27/1"}},
+        {"name": "einmal, zum dritten Mal angesetzt", "art": "feld", "pfad": "takt", "wert": {"v": 1, "art": "einmal", "am": "2026-12-22T18:00", "runde": 3}},
+        {"name": "nach Erledigung", "art": "feld", "pfad": "takt", "wert": {"v": 1, "art": "nach_erledigung", "tage": 14, "zeit": "09:00", "ab": "2026-12-24", "offen": "2026-12-24/1"}},
+        {"name": "Frist", "art": "feld", "pfad": "takt", "wert": {"v": 1, "art": "frist", "bis": "2026-12-31T12:00", "tage": [2, 6], "von": "16:00", "ende": "20:00", "alle": 45, "runde": 1}},
+        {"name": "Punkt der Checkliste an zweiter Stelle", "art": "element", "liste": "punkte", "element_id": "0123456789abcdef0123456789abcdef", "wert": {"v": 1, "text": "Spiegel", "pos": 1}},
+        {"name": "erledigt", "art": "eigenes_feld", "pfad": "erledigt/2026-12-22/2", "wert": {"v": 1, "am": "2026-12-22T19:35:00Z", "wie": "fertig"}},
+        {"name": "nur das Minimum", "art": "eigenes_feld", "pfad": "erledigt/runde/3", "wert": {"v": 1, "am": "2026-12-22T17:05:30.250Z", "wie": "minimum"}},
+        {"name": "Erledigt zurückgenommen", "art": "eigenes_feld", "pfad": "erledigt/2026-12-22/2", "wert": null},
+        {"name": "Punkt abgehakt", "art": "eigenes_feld", "pfad": "haken/2026-12-22/2/0123456789abcdef0123456789abcdef", "wert": {"v": 1, "am": "2026-12-22T19:30:00Z"}},
+        {"name": "Haken zurückgenommen", "art": "eigenes_feld", "pfad": "haken/2026-12-22/2/0123456789abcdef0123456789abcdef", "wert": null}
+    ]
+}

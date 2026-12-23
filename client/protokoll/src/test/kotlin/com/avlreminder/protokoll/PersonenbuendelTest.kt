@@ -108,7 +108,7 @@ class PersonenbuendelTest {
         val anna = Personenschluessel.erzeugen()
         val alt = buendel(anna, f.alt, f.altXwing)
         val neu = if (f.alt == f.neu && f.altXwing == f.neuXwing) alt else buendel(anna, f.neu, f.neuXwing)
-        assertDoesNotThrow { neu.pruefeNachfolgerVon(alt) }
+        assertDoesNotThrow { neu.pruefeNachfolgerVon(alt, ohneXwing = false) }
     }
 
     // KRITISCH (E-B3-1): Der Server kann ein älteres, echt signiertes Bündel
@@ -120,7 +120,17 @@ class PersonenbuendelTest {
         val anna = Personenschluessel.erzeugen()
         val alt = buendel(anna, f.alt, f.altXwing)
         val neu = buendel(anna, f.neu, f.neuXwing)
-        assertThrows<BuendelRueckschritt> { neu.pruefeNachfolgerVon(alt) }
+        assertThrows<BuendelRueckschritt> { neu.pruefeNachfolgerVon(alt, ohneXwing = true) }
+    }
+
+    // KRITISCH (E-B3e-7): ohne X-Wing nur mit Zustimmung, und auch dann nicht älter.
+    @Test
+    fun `ein neueres Bündel ohne X-Wing gilt erst nach Zustimmung`() {
+        val anna = Personenschluessel.erzeugen()
+        val alt = buendel(anna, 2, true)
+        val neu = buendel(anna, 3, false)
+        assertThrows<KontaktOhneXwing> { neu.pruefeNachfolgerVon(alt, ohneXwing = false) }
+        assertDoesNotThrow { neu.pruefeNachfolgerVon(alt, ohneXwing = true) }
     }
 
     @Test
@@ -131,7 +141,7 @@ class PersonenbuendelTest {
         val anders = TinkHilfe.inhalt(anna, KONTO_ANNA, 2)
             .setVerpackenKlassisch(ByteString.copyFrom(Personenschluessel.erzeugen().oeffentlich.verpackenBytes()))
         val neu = Personenbuendel.pruefen(TinkHilfe.buendel(anders, anna), KONTO_ANNA, anna.oeffentlich.identitaet)
-        assertThrows<BuendelRueckschritt> { neu.pruefeNachfolgerVon(alt) }
+        assertThrows<BuendelRueckschritt> { neu.pruefeNachfolgerVon(alt, ohneXwing = true) }
     }
 
     private fun buendel(person: Personenschluessel, version: Long, xwing: Boolean): Personenbuendel {
@@ -154,7 +164,6 @@ class PersonenbuendelTest {
         fun verboteneFolgen() = listOf(
             Folge("lehnt kleinere Version ab", 5, 4, altXwing = false, neuXwing = false),
             Folge("lehnt Version 1 nach Version 2 ab", 2, 1, altXwing = false, neuXwing = false),
-            Folge("lehnt verschwundenen X-Wing-Schlüssel ab", 2, 3, altXwing = true, neuXwing = false),
             Folge("lehnt älteres Bündel ohne X-Wing ab", 3, 2, altXwing = true, neuXwing = false),
         )
 

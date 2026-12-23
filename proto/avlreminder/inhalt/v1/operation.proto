@@ -61,6 +61,8 @@ message Aenderung {
     FeldGesetzt feld_gesetzt = 5;
     ElementHinzugefuegt element_hinzugefuegt = 6;
     ElementEntfernt element_entfernt = 7;
+    // E-B3e-1.
+    EigenesFeldGesetzt eigenes_feld_gesetzt = 8;
   }
 }
 
@@ -96,6 +98,14 @@ message Zugestimmt {
 }
 
 message FeldGesetzt {
+  string pfad = 1;
+  bytes wert = 2;
+}
+
+// Ein Feld, das jedes Mitglied für sich hat (E-B3e-1), z. B. „erledigt“: Es gilt
+// nur für den Absender der Operation (die Signatur belegt ihn). Niemand kann den
+// Wert einer anderen Person überschreiben. Leerer Wert = zurückgenommen.
+message EigenesFeldGesetzt {
   string pfad = 1;
   bytes wert = 2;
 }

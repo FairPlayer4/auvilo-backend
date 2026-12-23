@@ -66,6 +66,17 @@ class XwingSchluesselTest {
         assertEquals(true, gleicherSchluessel(zweites.verfahren, erstes.verfahren))
     }
 
+    @Test
+    fun `holen nimmt den vorhandenen Schlüssel und erzeugt nie einen`() = runBlocking {
+        assertNull(XwingSchluessel.holen(tresor, KONTO, server, plattform))
+        assertEquals(0, plattform.erzeugt)
+        assertNull(server.chiffrat)
+        val erstes = besorgen()
+        val geholt = XwingSchluessel.holen(tresor, KONTO, server, plattform)!!
+        assertArrayEquals(erstes.privat, geholt.privat)
+        assertEquals(1, plattform.erzeugt)
+    }
+
     // KRITISCH: Zwei Geräte schalten gleichzeitig ein. Wer zu spät ablegt, nimmt
     // den Schlüssel des schnelleren, nicht seinen eigenen.
     @Test
@@ -101,6 +112,7 @@ class XwingSchluesselTest {
         fall.vorbereiten(server, tresor)
         val vorher = server.chiffrat!!.copyOf()
         assertThrows<EntschluesselnFehlgeschlagen> { besorgen() }
+        assertThrows<EntschluesselnFehlgeschlagen> { XwingSchluessel.holen(tresor, KONTO, server, plattform) }
         assertArrayEquals(vorher, server.chiffrat)
         assertEquals(0, plattform.erzeugt)
     }

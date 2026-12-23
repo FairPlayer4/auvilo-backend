@@ -272,7 +272,7 @@ class KontakteTest {
         @JvmStatic
         fun ungueltigeAktualisierungen() = listOf(
             Rueckfall("lehnt älteres Bündel ab", { a -> mitXwing(a, 2) }, BuendelRueckschritt::class.java),
-            Rueckfall("lehnt verschwundenen X-Wing-Schlüssel ab", { a -> Personenbuendel.erzeugen(a, KONTO_ANNA, 4).signiert }, BuendelRueckschritt::class.java),
+            Rueckfall("lehnt verschwundenen X-Wing-Schlüssel ab", { a -> Personenbuendel.erzeugen(a, KONTO_ANNA, 4).signiert }, KontaktOhneXwing::class.java),
             Rueckfall("lehnt Bündel einer anderen Person ab", { _ ->
                 val m = Personenschluessel.erzeugen()
                 mitXwing(m, 9)

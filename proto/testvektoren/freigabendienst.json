@@ -1,0 +1,87 @@
+{
+  "beschreibung": "Vertrag des FreigabeDienst (B3e, E-B3e-9): Abläufe mit erwartetem Ergebnis. Der Go-Server (vertrag_freigaben_test.go in dienst) und die Kotlin-Attrappe (FreigabedienstVertragTest) müssen beide bestehen. Konten: anna, ben, carl. fehler: nicht_gefunden, vergeben, ungueltig; ohne fehler gelingt der Aufruf. operation n hat eine feste ID; inhalt ändert nur ihr Chiffrat, groesse füllt es auf so viele Bytes.",
+  "ablaeufe": [
+    {
+      "name": "zu zweit anlegen und schreiben",
+      "schritte": [
+        {"konto": "anna", "aufruf": "anlegen", "freigabe": 1, "mitglieder": ["ben", "anna"], "operation": 1},
+        {"konto": "ben", "aufruf": "anhaengen", "freigabe": 1, "operation": 2, "nummer": 2},
+        {"konto": "anna", "aufruf": "anhaengen", "freigabe": 1, "operation": 3, "nummer": 3},
+        {"konto": "ben", "aufruf": "holen", "freigabe": 1, "ab": 1, "log": ["1 anna 1", "2 ben 2", "3 anna 3"]},
+        {"konto": "ben", "aufruf": "holen", "freigabe": 1, "ab": 3, "log": ["3 anna 3"]},
+        {"konto": "ben", "aufruf": "holen", "freigabe": 1, "ab": 4, "log": []},
+        {"konto": "ben", "aufruf": "auflisten", "freigaben": ["1 anna,ben 3"]},
+        {"konto": "ben", "aufruf": "umschlaege", "freigabe": 1, "anzahl": 1}
+      ]
+    },
+    {
+      "name": "dieselbe Operation noch einmal bekommt dieselbe Nummer",
+      "schritte": [
+        {"konto": "anna", "aufruf": "anlegen", "freigabe": 1, "mitglieder": ["anna", "ben"], "operation": 1},
+        {"konto": "ben", "aufruf": "anhaengen", "freigabe": 1, "operation": 2, "nummer": 2},
+        {"konto": "anna", "aufruf": "anhaengen", "freigabe": 1, "operation": 3, "nummer": 3},
+        {"konto": "ben", "aufruf": "anhaengen", "freigabe": 1, "operation": 2, "nummer": 2},
+        {"konto": "ben", "aufruf": "anhaengen", "freigabe": 1, "operation": 2, "inhalt": "anders", "fehler": "vergeben"},
+        {"konto": "anna", "aufruf": "anhaengen", "freigabe": 1, "operation": 2, "fehler": "vergeben"},
+        {"konto": "ben", "aufruf": "holen", "freigabe": 1, "ab": 1, "log": ["1 anna 1", "2 ben 2", "3 anna 3"]}
+      ]
+    },
+    {
+      "name": "dasselbe Anlegen noch einmal ändert nichts",
+      "schritte": [
+        {"konto": "anna", "aufruf": "anlegen", "freigabe": 1, "mitglieder": ["anna", "ben"], "operation": 1},
+        {"konto": "anna", "aufruf": "anlegen", "freigabe": 1, "mitglieder": ["anna", "ben"], "operation": 1},
+        {"konto": "anna", "aufruf": "anlegen", "freigabe": 1, "mitglieder": ["anna", "carl"], "operation": 1, "fehler": "vergeben"},
+        {"konto": "carl", "aufruf": "anlegen", "freigabe": 1, "mitglieder": ["carl", "ben"], "operation": 1, "fehler": "vergeben"},
+        {"konto": "anna", "aufruf": "auflisten", "freigaben": ["1 anna,ben 1"]},
+        {"konto": "carl", "aufruf": "auflisten", "freigaben": []}
+      ]
+    },
+    {
+      "name": "eine fremde und eine fehlende Freigabe sehen gleich aus",
+      "schritte": [
+        {"konto": "anna", "aufruf": "anlegen", "freigabe": 1, "mitglieder": ["anna", "ben"], "operation": 1},
+        {"konto": "carl", "aufruf": "holen", "freigabe": 1, "ab": 1, "fehler": "nicht_gefunden"},
+        {"konto": "carl", "aufruf": "holen", "freigabe": 2, "ab": 1, "fehler": "nicht_gefunden"},
+        {"konto": "carl", "aufruf": "anhaengen", "freigabe": 1, "operation": 2, "fehler": "nicht_gefunden"},
+        {"konto": "carl", "aufruf": "umschlaege", "freigabe": 1, "fehler": "nicht_gefunden"},
+        {"konto": "carl", "aufruf": "aufnehmen", "freigabe": 1, "mitglieder": ["carl"], "operation": 2, "fehler": "nicht_gefunden"},
+        {"konto": "anna", "aufruf": "holen", "freigabe": 1, "ab": 1, "log": ["1 anna 1"]}
+      ]
+    },
+    {
+      "name": "ein neues Mitglied liest das ganze Log",
+      "schritte": [
+        {"konto": "anna", "aufruf": "anlegen", "freigabe": 1, "mitglieder": ["anna", "ben"], "operation": 1},
+        {"konto": "ben", "aufruf": "aufnehmen", "freigabe": 1, "mitglieder": ["carl"], "operation": 2, "nummer": 2},
+        {"konto": "ben", "aufruf": "aufnehmen", "freigabe": 1, "mitglieder": ["carl"], "operation": 2, "nummer": 2},
+        {"konto": "anna", "aufruf": "aufnehmen", "freigabe": 1, "mitglieder": ["carl"], "operation": 3, "fehler": "vergeben"},
+        {"konto": "carl", "aufruf": "holen", "freigabe": 1, "ab": 1, "log": ["1 anna 1", "2 ben 2"]},
+        {"konto": "carl", "aufruf": "auflisten", "freigaben": ["1 anna,ben,carl 2"]}
+      ]
+    },
+    {
+      "name": "löscht ein Mitglied sein Konto, bleibt das Log für die andere Person",
+      "schritte": [
+        {"konto": "anna", "aufruf": "anlegen", "freigabe": 1, "mitglieder": ["anna", "ben"], "operation": 1},
+        {"konto": "anna", "aufruf": "anhaengen", "freigabe": 1, "operation": 2, "nummer": 2},
+        {"konto": "anna", "aufruf": "konto_loeschen"},
+        {"konto": "ben", "aufruf": "auflisten", "freigaben": ["1 ben 2"]},
+        {"konto": "ben", "aufruf": "holen", "freigabe": 1, "ab": 1, "log": ["1 anna 1", "2 anna 2"]},
+        {"konto": "ben", "aufruf": "anhaengen", "freigabe": 1, "operation": 3, "nummer": 3}
+      ]
+    },
+    {
+      "name": "zu große, leere und unsinnige Anfragen ändern nichts",
+      "schritte": [
+        {"konto": "anna", "aufruf": "anlegen", "freigabe": 1, "mitglieder": ["ben", "carl"], "operation": 1, "fehler": "ungueltig"},
+        {"konto": "anna", "aufruf": "anlegen", "freigabe": 1, "mitglieder": ["anna", "ben"], "operation": 1},
+        {"konto": "ben", "aufruf": "anhaengen", "freigabe": 1, "operation": 2, "groesse": 0, "fehler": "ungueltig"},
+        {"konto": "ben", "aufruf": "anhaengen", "freigabe": 1, "operation": 2, "groesse": 16385, "fehler": "ungueltig"},
+        {"konto": "ben", "aufruf": "anhaengen", "freigabe": 1, "operation": 2, "groesse": 16384, "nummer": 2},
+        {"konto": "ben", "aufruf": "holen", "freigabe": 1, "ab": 0, "fehler": "ungueltig"},
+        {"konto": "ben", "aufruf": "holen", "freigabe": 1, "ab": 1, "log": ["1 anna 1", "2 ben 2"]}
+      ]
+    }
+  ]
+}
