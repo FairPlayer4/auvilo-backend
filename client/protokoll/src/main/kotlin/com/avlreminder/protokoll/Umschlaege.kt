@@ -8,7 +8,14 @@ import com.google.protobuf.InvalidProtocolBufferException
 import java.security.GeneralSecurityException
 
 /** Ein Umschlag ist nicht gültig: falsch signiert, für jemand anderen oder kaputt (E-B3-4). */
-class UmschlagUngueltig(grund: String, ursache: Throwable? = null) : Exception(grund, ursache)
+open class UmschlagUngueltig(grund: String, ursache: Throwable? = null) : Exception(grund, ursache)
+
+/**
+ * Der Umschlag ist echt, aber mit X-Wing verpackt, und dieses Gerät kann das nicht
+ * (E-B3e-7), meist ein älteres Handy an Stelle des bisherigen. Der Server ist
+ * daran nicht schuld; die Person muss neu teilen lassen.
+ */
+class GeraetOhneXwing : UmschlagUngueltig("X-Wing gibt es auf diesem Gerät nicht")
 
 /**
  * X-Wing (HPKE mit ML-KEM-768 und X25519) kommt von der Plattform: Tink bietet
@@ -115,6 +122,8 @@ object Umschlaege {
      * @param buendelVon das geprüfte Bündel eines Kontos (aus den Kontakten oder
      *   das eigene), null = unbekannt.
      * @throws UmschlagUngueltig wenn etwas nicht passt.
+     * @throws GeraetOhneXwing wenn nur X-Wing auf diesem Gerät fehlt; Absender und
+     *   Signatur sind dann schon geprüft.
      */
     fun entpacken(
         umschlag: Umschlag,
@@ -138,7 +147,7 @@ object Umschlaege {
             when (inhalt.stufe) {
                 Stufe.STUFE_KLASSISCH -> eigener.entpacken(chiffrat, info)
                 Stufe.STUFE_XWING -> {
-                    val x = xwing ?: throw UmschlagUngueltig("X-Wing gibt es auf diesem Gerät nicht")
+                    val x = xwing ?: throw GeraetOhneXwing()
                     SymmetrischerSchluessel.ausGeheimenBytes(x.entpacken(chiffrat, info))
                 }
                 else -> throw UmschlagUngueltig("Stufe ${inhalt.stufe} unbekannt")

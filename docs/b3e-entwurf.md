@@ -1,7 +1,7 @@
 # Entwurf B3e: Format und Vertrauensregeln des Teilens
 
 > Stand: 2026-12-22. **Bestätigt** (Kevin: „Ja, anfangen“; F1–F4 wie empfohlen).
-> **B3e-1 und B3e-2 sind gebaut** (siehe „Umsetzung“), B3e-3 fehlt noch. Grundlage: Review-Lauf 12
+> **B3e-1 bis B3e-3 sind gebaut** (siehe „Umsetzung“), installiert ist nichts davon. Grundlage: Review-Lauf 12
 > (`.review/runs/2026-12-22.md`, B-E4, B-E5, B-E7) und Kevins Antwort vom 2026-12-22
 > („Alle Fragen nach Vorschlag“). Entschieden ist damit: das Format ändern, die
 > Vertrauensregeln nach `protokoll` holen, der verschobene Termin (E-B3e-3, Regel 2) und
@@ -181,7 +181,7 @@ Drei Schritte, jeder mit grüner CI. Installiert wird erst danach, zusammen mit 
    `occurrence.termin`, `item_done.byOther`, an `share` der letzte gelungene Abgleich,
    „unvollständig“ und „aus Sicherung“. Nur neue Spalten, mit `MigrationTest`. Bestehende
    Reminder ändern sich nicht.
-3. **B3e-3 App, Abgleich:** `ShareCodec` mit festen Werten, Gesendetes aus dem Log, erstes
+3. **B3e-3 App, Abgleich (gebaut 2026-12-23):** `ShareCodec` mit festen Werten, Gesendetes aus dem Log, erstes
    Teilen ohne Vergangenheit, Hinweise am Reminder, Dialog zu X-Wing.
 
 **Tests**, zusätzlich zum Üblichen:
@@ -234,6 +234,25 @@ Drei Schritte, jeder mit grüner CI. Installiert wird erst danach, zusammen mit 
 - Ebenfalls für B3e-3 (E-B3e-5): Wer den heutigen Termin schon erledigt hat und dann erst teilt,
   schickt dieses Erledigt künftig nicht mit. Die andere Person darf dann nicht mit heute
   beginnen, sondern mit dem offenen Termin. Der Name des offenen Termins muss also mit.
+
+### Was in B3e-3 anders wurde als oben beschrieben
+- Als gesendet zählen nur eigene Operationen **dieses Geräts** (`geraet`), nicht die des
+  ganzen Kontos. Was ein zweites eigenes Handy erledigt, hielte die App sonst für
+  zurückgenommen.
+- Die Markierung „aus Sicherung“ endet schon mit dem ersten Blick ins Log, nicht erst nach dem
+  ersten gelungenen Abgleich. Bricht das Senden danach ab, zählt das Log schon wieder.
+- Der Takt nennt mit `offen` den offenen Termin; nur wer annimmt, wertet es aus. Damit ist der
+  Fall „heute schon erledigt, dann geteilt“ gelöst.
+- Der Fall „zurückgenommen und auf eine vergangene Uhrzeit gelegt“ braucht das Log nicht. Seit
+  die Namen fest sind, fehlt ein jüngerer Termin nur noch, wenn er zurückgenommen wurde. Bei der
+  anderen Person ist er dann wieder offen, zur alten Uhrzeit.
+- Neuer Fehler in `protokoll`: `GeraetOhneXwing` für einen echten Umschlag, den dieses Gerät
+  nicht öffnen kann. So beschuldigt auch das neue Handy nicht den Server.
+- *Neu teilen* legt eine neue Freigabe an. Die andere Person hat den Reminder danach zweimal
+  und löscht den bisherigen; der Text sagt das. Eine Verknüpfung mit dem alten Reminder lohnt
+  sich für den seltenen Fall nicht.
+- Vor dem Senden kommt eine Anfrage mehr als bisher dazu (Log lesen). Beim Abgleich ohne Neues
+  bleibt es bei einer.
 
 ## Fragen an Kevin (am 2026-12-22 alle wie empfohlen entschieden)
 1. **[F1]** Einen Haken nimmt nur zurück, wer ihn gesetzt hat? *Empfehlung: ja.*

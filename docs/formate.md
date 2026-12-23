@@ -156,6 +156,33 @@ die Formatkennung: Ein neues Format bekommt `…/v2`.
   Mitgliedern; nur sie darf `Angelegt` enthalten. Regeln zu Herabstufung und
   Zustimmung: [b3-entwurf.md](b3-entwurf.md), E-B3-5.
 
+## Werte eines geteilten Reminders (B3e)
+Pfade, Listen und Werte in den Operationen, die die App für einen Reminder schreibt. Für
+`protokoll` und den Server sind es nur Bytes. Beispiele für jeden Wert:
+[geteilte-werte.json](../proto/testvektoren/geteilte-werte.json), geprüft im Test der App
+(`ShareVectorsTest`).
+- Jeder Wert ist JSON in UTF-8 mit `v` = 1. Einen Wert mit anderem `v`, einen kaputten oder
+  einen mit unsinnigen Angaben (Jahr außerhalb 2000–2200) überspringt der Leser einzeln.
+  Leere Bytes heißen „nicht (mehr) gesetzt“.
+- **Termin** als Teil eines Pfads: `2026-12-22/2` (geplanter Tag und die wievielte Uhrzeit)
+  oder `runde/3` (einmalig oder Frist, zum dritten Mal angesetzt), nur in genau dieser
+  Schreibweise.
+
+| Pfad | Art | Wert |
+|---|---|---|
+| `titel`, `warum` | `FeldGesetzt` | `text`, höchstens 200 und 2000 Zeichen; leer bei `warum` = keins |
+| `takt` | `FeldGesetzt` | `art` mit den Angaben dazu, `runde` oder `offen` |
+| `punkte` | Liste, Element-ID = Kennung des Punkts | `text`, `pos` ab 0 |
+| `erledigt/<termin>` | `EigenesFeldGesetzt` | `am` (UTC), `wie` = `fertig` oder `minimum` |
+| `haken/<termin>/<punkt>` | `EigenesFeldGesetzt` | `am` (UTC) |
+
+- **`takt`:** `taeglich` (`zeiten`), `wochentage` (`zeiten`, `tage` 1 = Montag bis 7),
+  `einmal` (`am`), `nach_erledigung` (`tage`, `zeit`, `ab`), `frist` (`bis`, `tage`, `von`,
+  `ende`, `alle` in Minuten). Uhrzeiten sind Ortszeit ohne Zone.
+- `runde` steht nur bei `einmal` und `frist`. Bei den anderen nennt `offen` den Termin, der
+  beim Senden offen war. Er zählt nur beim Annehmen: Die Person beginnt mit ihm und nicht
+  mit einem, der vor dem Teilen schon erledigt war (E-B3e-5).
+
 ## Signatur
 - Ed25519 über `präfix + daten`; Präfixe: `"avlreminder/personenbuendel/v1\n"` und
   `"avlreminder/geraetelog/v1\n"` (B3a), `"avlreminder/umschlaginhalt/v1\n"` und
