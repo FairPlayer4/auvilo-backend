@@ -2,7 +2,7 @@
 
 > Stand: 2026-12-22. **Bestätigt** (Kevin: „Ja, anfangen“; F1–F4 wie empfohlen).
 > **B3e-1 bis B3e-3 sind gebaut** (siehe „Umsetzung“), auf dem S24 installiert am
-> 2026-12-23; die Gerätetests stehen aus. Grundlage: Review-Lauf 12
+> 2026-12-23 und dort mit dem Zweitkonto getestet (K50–K55 bestanden). Grundlage: Review-Lauf 12
 > (`.review/runs/2026-12-22.md`, B-E4, B-E5, B-E7) und Kevins Antwort vom 2026-12-22
 > („Alle Fragen nach Vorschlag“). Entschieden ist damit: das Format ändern, die
 > Vertrauensregeln nach `protokoll` holen, der verschobene Termin (E-B3e-3, Regel 2) und
