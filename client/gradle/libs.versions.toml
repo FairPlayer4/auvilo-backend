@@ -2,7 +2,7 @@
 [versions]
 kotlin = "2.5.0"
 tink = "1.24.0"
-protobuf = "4.37.0"
+protobuf = "4.37.1"
 protobuf-plugin = "0.10.1"
 connect = "0.10.0"
 okhttp = "5.5.1"
